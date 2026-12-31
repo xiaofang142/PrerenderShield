@@ -73,6 +73,66 @@ func (s *RedisStore) UniqueIPs(ctx context.Context, hours []int64) (int64, error
 	return n, err
 }
 
+// readHoursBatch 使用 Redis pipeline 一次性读取多个小时的统计与独立 IP。
+// 旧版统计（waf:stats:hourly:*）仅在新版 key 缺失时用于历史回退。
+func (s *RedisStore) readHoursBatch(ctx context.Context, hours []time.Time) (map[int64]hourStat, error) {
+	out := make(map[int64]hourStat, len(hours))
+	if len(hours) == 0 {
+		return out, nil
+	}
+	pipe := s.raw.Pipeline()
+	hashCmds := make([]*redis.StringStringMapCmd, len(hours))
+	ipCmds := make([]*redis.IntCmd, len(hours))
+	for i, h := range hours {
+		ts := h.Unix()
+		hashCmds[i] = pipe.HGetAll(ctx, fmt.Sprintf("%s%d", KeyHourlyPrefix, ts))
+		ipCmds[i] = pipe.PFCount(ctx, fmt.Sprintf("%s%d", KeyIPsPrefix, ts))
+	}
+	_, _ = pipe.Exec(ctx)
+
+	legacyIdx := make([]int, 0, len(hours))
+	for i, h := range hours {
+		ts := h.Unix()
+		st := hourStat{hour: ts, time: h}
+		m, err := hashCmds[i].Result()
+		if err == nil && len(m) > 0 {
+			st.total = parseInt64(m["total"])
+			st.blocked = parseInt64(m["blocked"])
+			st.bytes = parseInt64(m["bytes"])
+			if n, err := ipCmds[i].Result(); err == nil {
+				st.ips = n
+			}
+		} else {
+			legacyIdx = append(legacyIdx, i)
+		}
+		out[ts] = st
+	}
+	if len(legacyIdx) == 0 {
+		return out, nil
+	}
+
+	// 历史数据回退：仅对缺失的小时批量读取旧版 key
+	legacyCmds := make(map[int]*redis.StringStringMapCmd, len(legacyIdx))
+	lp := s.raw.Pipeline()
+	for _, idx := range legacyIdx {
+		ts := hours[idx].Unix()
+		legacyCmds[idx] = lp.HGetAll(ctx, fmt.Sprintf("%s%d", LegacyHourlyPrefix, ts))
+	}
+	_, _ = lp.Exec(ctx)
+	for _, idx := range legacyIdx {
+		m, err := legacyCmds[idx].Result()
+		if err != nil || len(m) == 0 {
+			continue
+		}
+		ts := hours[idx].Unix()
+		st := out[ts]
+		st.total = parseInt64(m["total"])
+		st.blocked = parseInt64(m["blocked"])
+		out[ts] = st
+	}
+	return out, nil
+}
+
 // RecentAttacks 读取全局拦截事件列表
 func (s *RedisStore) RecentAttacks(ctx context.Context, limit int64) ([]AttackRecord, error) {
 	raws, err := s.raw.LRange(ctx, KeyAttacks, 0, limit-1).Result()
@@ -411,13 +471,22 @@ type hourStat struct {
 	ips     int64
 }
 
-// hoursBetween 返回 [start, end) 覆盖的小时序列
+// hourFloor 将时间对齐到其所在本地时区的整点小时开始。
+// 不能用 time.Truncate(time.Hour)：它按 UTC 整点截断，在 +05:30 等
+// 非整小时偏移时区会导致小时桶错位、横轴标签错误。
+func hourFloor(t time.Time) time.Time {
+	loc := t.Location()
+	t = t.In(loc)
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, loc)
+}
+
+// hoursBetween 返回 [start, end) 覆盖的小时序列（按本地整点对齐）
 func hoursBetween(start, end time.Time) []time.Time {
 	if !end.After(start) {
 		return nil
 	}
-	first := start.Truncate(time.Hour)
-	last := end.Add(-time.Nanosecond).Truncate(time.Hour)
+	first := hourFloor(start)
+	last := hourFloor(end.Add(-time.Nanosecond))
 	var out []time.Time
 	for h := first; !h.After(last); h = h.Add(time.Hour) {
 		out = append(out, h)
@@ -428,6 +497,24 @@ func hoursBetween(start, end time.Time) []time.Time {
 func (s *Service) readHours(ctx context.Context, start, end time.Time) []hourStat {
 	hours := hoursBetween(start, end)
 	out := make([]hourStat, 0, len(hours))
+	if len(hours) == 0 {
+		return out
+	}
+	// 生产实现（RedisStore）走 pipeline 批量读取，避免 24~744 个小时键的顺序往返
+	if bs, ok := s.store.(interface {
+		readHoursBatch(context.Context, []time.Time) (map[int64]hourStat, error)
+	}); ok {
+		if m, err := bs.readHoursBatch(ctx, hours); err == nil {
+			for _, h := range hours {
+				if st, exists := m[h.Unix()]; exists {
+					out = append(out, st)
+				} else {
+					out = append(out, hourStat{hour: h.Unix(), time: h})
+				}
+			}
+			return out
+		}
+	}
 	for _, h := range hours {
 		ts := h.Unix()
 		stat := hourStat{hour: ts, time: h}
@@ -486,12 +573,10 @@ func (s *Service) Overview(rangeKey, startStr, endStr string) (*OverviewResponse
 	curTotal, curBlocked, _ := sumHours(stats)
 
 	// 上一周期（同比）：同长度窗口平移到前一天；另计算前一日全天总数
-	dur := end.Sub(start)
 	prevStats := s.readHours(ctx, start.Add(-24*time.Hour), end.Add(-24*time.Hour))
 	prevTotal, prevBlocked, _ := sumHours(prevStats)
 	prevDayStart := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, start.Location()).AddDate(0, 0, -1)
 	prevDayFullTotal, prevDayFullBlocked, _ := sumHours(s.readHours(ctx, prevDayStart, prevDayStart.AddDate(0, 0, 1)))
-	_ = dur
 
 	resp := &OverviewResponse{
 		Range: RangeInfo{
@@ -551,6 +636,8 @@ func (s *Service) Overview(rangeKey, startStr, endStr string) (*OverviewResponse
 	}
 	pv := curTotal
 	uv := uniqueIP
+	prevUV := prevUniqueIP
+	prevIPBase := prevUniqueIP
 	if s.visits != nil {
 		if p, u, ip := s.visits.GetAccessStats(start, end); p > 0 {
 			// 访问日志存在时保留更有意义的 UV（IP+UA 去重）
@@ -561,12 +648,21 @@ func (s *Service) Overview(rangeKey, startStr, endStr string) (*OverviewResponse
 				uniqueIP = maxInt64(uniqueIP, ip)
 			}
 		}
+		// 同比基线同样采用访问日志统计，避免「UV(访问日志) vs 上期独立IP(HLL)」口径错配
+		prevStart := start.Add(-24 * time.Hour)
+		prevEnd := end.Add(-24 * time.Hour)
+		if _, pu, pip := s.visits.GetAccessStats(prevStart, prevEnd); pu > 0 {
+			prevUV = pu
+			if pip > 0 {
+				prevIPBase = maxInt64(prevIPBase, pip)
+			}
+		}
 	}
 	resp.Access = AccessStats{
 		PV: pv, UV: uv, IP: uniqueIP,
 		PVDiff: deltaPercent(pv, prevTotal),
-		UVDiff: deltaPercent(uv, prevUniqueIP),
-		IPDiff: deltaPercent(uniqueIP, prevUniqueIP),
+		UVDiff: deltaPercent(uv, prevUV),
+		IPDiff: deltaPercent(uniqueIP, prevIPBase),
 	}
 
 	// 地图数据
@@ -731,14 +827,12 @@ func (s *Service) buildMapData(ctx context.Context, attacks []AttackRecord, star
 			continue
 		}
 		s.enrichGeo(&a)
-		if a.Country == "" || a.Country == "Unknown" {
+		if a.Country == "" || a.Country == "Unknown" || a.Country == "Local" {
 			continue
 		}
 		// 非中国地区统一归入国家统计
 		enName := a.Country
-		if a.Country == "Local" {
-			enName = "Local"
-		} else if a.CountryCode != "" {
+		if a.CountryCode != "" {
 			if n := country.GetCountryName(a.CountryCode); n != "" {
 				enName = n
 			}
@@ -863,7 +957,6 @@ func (s *Service) BigScreen() (*BigScreenResponse, error) {
 	attacks, _ := s.RecentAttacks(ctx, 1000)
 	siteMap := s.siteMeta()
 	typeCounts := map[string]int64{}
-	todayAttackCount := int64(0)
 	ipAgg := map[string]*DefenseItem{}
 	countryAgg := map[string]*CountryStat{}
 
@@ -879,7 +972,6 @@ func (s *Service) BigScreen() (*BigScreenResponse, error) {
 		if !inToday {
 			continue
 		}
-		todayAttackCount++
 		s.enrichGeo(&a)
 		typeCounts[a.AttackType]++
 
@@ -899,8 +991,8 @@ func (s *Service) BigScreen() (*BigScreenResponse, error) {
 			}
 		}
 
-		// 国家/省份聚合
-		if a.Country != "" && a.Country != "Unknown" {
+		// 国家/省份聚合（本地回环攻击不参与国家地图统计）
+		if a.Country != "" && a.Country != "Unknown" && a.Country != "Local" {
 			enName := a.Country
 			if a.CountryCode != "" && a.Country != "Local" {
 				if n := country.GetCountryName(a.CountryCode); n != "" {
@@ -920,7 +1012,6 @@ func (s *Service) BigScreen() (*BigScreenResponse, error) {
 			latest = &cp
 		}
 	}
-	_ = todayAttackCount
 
 	// 拦截类型占比
 	totalTypes := int64(0)

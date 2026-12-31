@@ -62,17 +62,24 @@ func (f *fakeStore) SiteAttacks(_ context.Context, siteID string, limit int64) (
 func (f *fakeStore) Get(_ context.Context, key string) (string, error) { return f.kv[key], nil }
 
 type fakeVisits struct {
-	stats []map[string]interface{}
-	pv    int64
-	uv    int64
-	ip    int64
+	stats  []map[string]interface{}
+	pv     int64
+	uv     int64
+	ip     int64
+	prevUV int64
+	prevIP int64
+	calls  int
 }
 
 func (f *fakeVisits) GetVisitStats(string, time.Time, time.Time) ([]map[string]interface{}, error) {
 	return f.stats, nil
 }
 func (f *fakeVisits) GetAccessStats(time.Time, time.Time) (int64, int64, int64) {
-	return f.pv, f.uv, f.ip
+	f.calls++
+	if f.calls == 1 {
+		return f.pv, f.uv, f.ip
+	}
+	return 0, f.prevUV, f.prevIP
 }
 
 // ─── 纯函数测试 ───
@@ -250,7 +257,7 @@ func TestServiceOverview(t *testing.T) {
 			{"country": "China", "country_code": "CN", "city": "Jiangsu", "count": int64(5), "lat": 32.0, "lng": 118.0},
 			{"country": "Bulgaria", "country_code": "BG", "city": "Sofia", "count": int64(2), "lat": 42.7, "lng": 23.3},
 		},
-		pv: 120, uv: 10, ip: 9,
+		pv: 120, uv: 10, ip: 9, prevUV: 8, prevIP: 6,
 	}
 	svc := newTestService(store, visits, now)
 
@@ -279,6 +286,13 @@ func TestServiceOverview(t *testing.T) {
 	}
 	if resp.Access.PV != 150 || resp.Access.UV != 10 || resp.Access.IP != 10 {
 		t.Errorf("unexpected access: %+v", resp.Access)
+	}
+	// 同比基线使用访问日志上期 UV/IP，而非 HLL 独立 IP
+	if resp.Access.UVDiff != 25 {
+		t.Errorf("UVDiff=%v want 25", resp.Access.UVDiff)
+	}
+	if resp.Access.IPDiff != 66.67 {
+		t.Errorf("IPDiff=%v want 66.67", resp.Access.IPDiff)
 	}
 
 	// 地图：请求来自访问日志，攻击来自拦截事件
@@ -343,6 +357,7 @@ func TestServiceBigScreen(t *testing.T) {
 		{ID: "a2", SiteID: "site-1", IP: "1.2.3.4", Country: "China", CountryCode: "CN", City: "Jiangsu", RuleID: "xss-1", Reason: "xss", AttackType: "xss", Time: time.Date(2026, 12, 31, 11, 0, 0, 0, loc), Path: "/login", Method: "POST"},
 		{ID: "a3", SiteID: "site-1", IP: "5.6.7.8", Country: "Russia", CountryCode: "RU", City: "Moscow", RuleID: "sql-1", Reason: "sql", AttackType: "sql", Time: time.Date(2026, 12, 31, 11, 30, 0, 0, loc)},
 		{ID: "a4", SiteID: "site-1", IP: "9.9.9.9", Country: "Germany", CountryCode: "DE", City: "Berlin", RuleID: "cc", Reason: "rate", AttackType: "cc", Time: time.Date(2026, 12, 30, 11, 0, 0, 0, loc)},
+		{ID: "a5", SiteID: "site-1", IP: "127.0.0.1", Country: "Local", CountryCode: "Local", City: "Local", RuleID: "xss-1", Reason: "xss", AttackType: "xss", Time: time.Date(2026, 12, 31, 11, 45, 0, 0, loc)},
 	}
 	svc := newTestService(store, nil, now)
 
@@ -362,26 +377,32 @@ func TestServiceBigScreen(t *testing.T) {
 	if resp.Trend7d[0].Date != "12-25" || resp.Trend7d[0].Blocked != 2 || resp.Trend7d[6].Blocked != 3 {
 		t.Errorf("unexpected trend: %+v", resp.Trend7d)
 	}
-	if len(resp.BlockTypes) != 2 || resp.BlockTypes[0].Key != "xss" || resp.BlockTypes[0].Value != 2 {
+	if len(resp.BlockTypes) != 2 || resp.BlockTypes[0].Key != "xss" || resp.BlockTypes[0].Value != 3 {
 		t.Errorf("unexpected block types: %+v", resp.BlockTypes)
 	}
-	if resp.BlockTypes[0].Percent != 66.7 {
-		t.Errorf("xss percent=%v want 66.7", resp.BlockTypes[0].Percent)
+	if resp.BlockTypes[0].Percent != 75 {
+		t.Errorf("xss percent=%v want 75", resp.BlockTypes[0].Percent)
 	}
-	if len(resp.RealtimeDefense) != 2 || resp.RealtimeDefense[0].IP != "1.2.3.4" || resp.RealtimeDefense[0].Count != 2 {
+	if len(resp.RealtimeDefense) != 3 || resp.RealtimeDefense[0].IP != "1.2.3.4" || resp.RealtimeDefense[0].Count != 2 {
 		t.Errorf("unexpected defense: %+v", resp.RealtimeDefense)
 	}
-	if resp.RealtimeDefense[0].Rank != 1 || resp.RealtimeDefense[1].Rank != 2 {
-		t.Errorf("ranks not assigned: %+v", resp.RealtimeDefense)
+	if resp.RealtimeDefense[0].Rank != 1 || resp.RealtimeDefense[1].IP != "127.0.0.1" || resp.RealtimeDefense[2].IP != "5.6.7.8" {
+		t.Errorf("ranks/order unexpected: %+v", resp.RealtimeDefense)
 	}
-	if resp.LatestAttack == nil || resp.LatestAttack.IP != "5.6.7.8" {
+	if resp.LatestAttack == nil || resp.LatestAttack.IP != "127.0.0.1" {
 		t.Fatalf("unexpected latest attack: %+v", resp.LatestAttack)
 	}
-	if resp.LatestAttack.Domain != "demo.example.com" || resp.LatestAttack.AttackType != "sql" {
+	if resp.LatestAttack.Domain != "demo.example.com" || resp.LatestAttack.AttackType != "xss" {
 		t.Errorf("latest attack enrich failed: %+v", resp.LatestAttack)
 	}
+	// 本地回环攻击只进入防护列表，不进入国家地图统计
 	if len(resp.AttackMap.Countries) != 2 || len(resp.AttackMap.Arcs) != 2 {
 		t.Errorf("unexpected attack map: %+v", resp.AttackMap)
+	}
+	for _, c := range resp.AttackMap.Countries {
+		if c.Name == "Local" {
+			t.Errorf("Local attack should be excluded from map: %+v", c)
+		}
 	}
 	if resp.AttackMap.Target.Lng == 0 && resp.AttackMap.Target.Lat == 0 {
 		t.Errorf("target not set: %+v", resp.AttackMap.Target)
@@ -405,6 +426,49 @@ func TestServiceBigScreenFallbackSiteAttacks(t *testing.T) {
 	}
 	if resp.LatestAttack.AttackType != "custom" {
 		t.Errorf("fallback type=%q want custom", resp.LatestAttack.AttackType)
+	}
+}
+
+func TestHourFloorHalfHourTimezone(t *testing.T) {
+	loc := time.FixedZone("IST", 5*3600+1800)
+	start := time.Date(2026, 12, 31, 0, 0, 0, 0, loc)
+	end := start.Add(2 * time.Hour)
+	hours := hoursBetween(start, end)
+	if len(hours) != 2 {
+		t.Fatalf("expected 2 hours, got %d", len(hours))
+	}
+	if hours[0].Unix() != start.Unix() || hours[0].Format("15:00") != "00:00" {
+		t.Errorf("first hour misaligned: %v (%s)", hours[0], hours[0].Format("15:04"))
+	}
+	if hours[1].Format("15:00") != "01:00" {
+		t.Errorf("second hour label=%s want 01:00", hours[1].Format("15:00"))
+	}
+	ts := time.Date(2026, 12, 31, 0, 45, 0, 0, loc)
+	if got := hourFloor(ts); !got.Equal(start) {
+		t.Errorf("hourFloor=%v want %v", got, start)
+	}
+}
+
+type fakeGeoWithServer struct {
+	loc    *services.GeoLocation
+	server *services.GeoLocation
+}
+
+func (f *fakeGeoWithServer) GetLocation(string) (*services.GeoLocation, error) { return f.loc, nil }
+func (f *fakeGeoWithServer) GetServerLocation() *services.GeoLocation          { return f.server }
+
+func TestTrackerLookupGeoPrivateIgnoresServerCountry(t *testing.T) {
+	tr := NewTracker()
+	tr.Configure(nil, &fakeGeoWithServer{
+		loc:    &services.GeoLocation{Country: "Japan", CountryCode: "JP", City: "Tokyo"},
+		server: &services.GeoLocation{Country: "Japan", CountryCode: "JP", City: "Tokyo", Latitude: 35.68, Longitude: 139.77},
+	})
+	country, code, city, _, _ := tr.LookupGeo("127.0.0.1")
+	if country != "Local" || code != "Local" || city != "Local" {
+		t.Errorf("private IP should be Local, got %s/%s/%s", country, code, city)
+	}
+	if loc := tr.ServerLocation(); loc == nil || loc.Country != "Japan" {
+		t.Errorf("server location should still be available for target point: %+v", loc)
 	}
 }
 

@@ -321,6 +321,7 @@ const WafBigScreen: React.FC = () => {
           type: 'lines',
           coordinateSystem: 'geo',
           zlevel: 2,
+          silent: true,
           effect: {
             show: animations,
             period: 4.2,

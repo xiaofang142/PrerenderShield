@@ -278,15 +278,8 @@ func (t *Tracker) LookupGeo(ip string) (country, code, city string, lat, lng flo
 		return "", "", "", 0, 0
 	}
 	if IsPrivateIP(ip) {
-		// 内网地址统一视为本地，不触发外部查询
-		t.redisMu.RLock()
-		locFn := t.geoLoc
-		t.redisMu.RUnlock()
-		if locFn != nil {
-			if loc := locFn(); loc != nil && loc.Country != "" && loc.Country != "Local" {
-				return loc.Country, loc.CountryCode, loc.City, loc.Latitude, loc.Longitude
-			}
-		}
+		// 内网/回环地址统一视为本地攻击源，不触发外部查询；
+		// 服务器位置（geoLoc）仅用于攻击地图目标点，避免把本机流量误判为服务器所在国
 		return "Local", "Local", "Local", 0, 0
 	}
 
@@ -406,7 +399,7 @@ func (t *Tracker) flushRedis(batch []RequestEvent) {
 		if ts.IsZero() {
 			ts = time.Now()
 		}
-		hour := ts.Truncate(time.Hour).Unix()
+		hour := hourFloor(ts).Unix()
 		agg := aggs[hour]
 		if agg == nil {
 			agg = &hourAggregate{ips: make(map[string]struct{})}
@@ -465,8 +458,8 @@ func (t *Tracker) flushRedis(batch []RequestEvent) {
 	if blockedDelta > 0 {
 		pipe.IncrBy(ctx, KeyGlobalBlocked, blockedDelta)
 	}
-	// 攻击事件逐条 LPUSH，保证最新在前；批量时保持时间顺序
-	for i := len(attacks) - 1; i >= 0; i-- {
+	// 攻击事件按时间顺序逐条 LPUSH：后推入的最新事件位于列表头部
+	for i := 0; i < len(attacks); i++ {
 		data, err := json.Marshal(attacks[i])
 		if err != nil {
 			continue
