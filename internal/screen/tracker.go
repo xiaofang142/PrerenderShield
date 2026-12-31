@@ -129,9 +129,9 @@ type Tracker struct {
 	geoCache map[string]geoEntry
 	geoSem   chan struct{}
 
-	ch         chan RequestEvent
-	workerOnce sync.Once
-	now        func() time.Time
+	ch            chan RequestEvent
+	workerStarted bool
+	now           func() time.Time
 }
 
 // Default 全局默认采集器：中间件写入、服务读取共用同一实例
@@ -158,8 +158,9 @@ func (t *Tracker) Configure(raw *redis.Client, resolver GeoResolver) {
 	}
 	t.redisMu.Unlock()
 
-	if raw != nil {
-		t.workerOnce.Do(func() { go t.worker() })
+	if raw != nil && !t.workerStarted {
+		t.workerStarted = true
+		go t.worker()
 	}
 }
 
@@ -485,7 +486,7 @@ func ClassifyAttack(ruleID, reason string) string {
 		return "sql"
 	case containsAny(s, "xss", "script"):
 		return "xss"
-	case containsAny(s, "rate_limit", "ratelimit", "cc_protection", "cc ", "frequency", "too many"):
+	case containsAny(s, "rate_limit", "ratelimit", "rate limit", "cc_protection", "cc-rule", "cc ", "frequency", "too many"):
 		return "cc"
 	case containsAny(s, "blacklist", "threat_intel", "threatintel", "malicious_ip"):
 		return "blacklist"

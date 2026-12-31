@@ -126,18 +126,18 @@ func SetupControllers(
 		AuthController:       authController,
 		OverviewController:   controllers.NewOverviewController(cfg, monitor, visitLogMgr, crawlerLogMgr, wafRepo, sslMgr),
 		MonitoringController: controllers.NewMonitoringController(monitor, redisClient),
-		FirewallController:   controllers.NewFirewallControllerWithDeps(wafRepo, &controllers.FirewallControllerDeps{
-		// R12-BUG-2: WAF 开关保存后同步 site.Firewall.Enabled 并重启站点处理器
-		ConfigManager: configManager,
-		SiteServerMgr: siteServerMgr,
-		SiteHandler:   siteHandler,
-		CrawlerLogMgr: crawlerLogMgr,
-		VisitLogMgr:   visitLogMgr,
-		Monitor:       monitor,
-	}),
-		CrawlerController:    controllers.NewCrawlerController(crawlerLogMgr),
-		PreheatController:    controllers.NewPreheatController(prerenderManager, redisClient, scheduler, cfg),
-		PushController:       controllers.NewPushController(pushManager, redisClient, cfg),
+		FirewallController: controllers.NewFirewallControllerWithDeps(wafRepo, &controllers.FirewallControllerDeps{
+			// R12-BUG-2: WAF 开关保存后同步 site.Firewall.Enabled 并重启站点处理器
+			ConfigManager: configManager,
+			SiteServerMgr: siteServerMgr,
+			SiteHandler:   siteHandler,
+			CrawlerLogMgr: crawlerLogMgr,
+			VisitLogMgr:   visitLogMgr,
+			Monitor:       monitor,
+		}),
+		CrawlerController: controllers.NewCrawlerController(crawlerLogMgr),
+		PreheatController: controllers.NewPreheatController(prerenderManager, redisClient, scheduler, cfg),
+		PushController:    controllers.NewPushController(pushManager, redisClient, cfg),
 		// WithConcreteDeps：同时设置 concreteCrawlerLogMgr 等具体依赖——
 		// 站点增改后经 CreateSiteHandler 重建的处理器靠它记录爬虫/访问日志；
 		// 旧 NewSitesController 不设具体依赖，控制台建站的站点日志永远为空（实测发现的缺陷）

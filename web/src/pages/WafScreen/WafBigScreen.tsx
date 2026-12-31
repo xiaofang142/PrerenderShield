@@ -13,7 +13,7 @@ import BaseChart from '../../components/charts/BaseChart'
 import type { EChartsOption } from 'echarts'
 import { screenApi } from '../../services/api'
 import { usePolling } from '../../lib/prerender-utils'
-import { useMapsReady, normalizeWorldName, localizeCountry, formatNumber, formatDurationRate } from './mapUtils'
+import { useMapsReady, normalizeWorldName, localizeCountry, localizeCity, formatNumber, formatDurationRate } from './mapUtils'
 import type { BigScreenData, RealtimePoint } from './types'
 import './wafScreen.css'
 
@@ -115,8 +115,9 @@ const WafBigScreen: React.FC = () => {
     if (!country || country === 'Unknown') return t('wafScreen.unknown')
     if (country === 'Local' || code === 'Local') return t('wafScreen.local')
     const c = localizeCountry(country, code, lang)
-    if (code === 'CN' && city) return `${c}-${city}`
-    return city ? `${c} ${city}` : c
+    const cityName = city ? localizeCity(city, lang) : ''
+    if (code === 'CN' && cityName) return `${c}-${cityName}`
+    return cityName ? `${c} ${cityName}` : c
   }
 
   // ─── 7 天拦截趋势 ───

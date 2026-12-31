@@ -95,6 +95,34 @@ export function normalizeWorldName(name: string, code?: string): string {
   return name
 }
 
+
+// 常见中国省份/城市英文名 → 中文（用于中文界面展示「中国-江苏」）
+const CN_CITY_ZH: Record<string, string> = {
+  beijing: '北京', tianjin: '天津', shanghai: '上海', chongqing: '重庆',
+  hebei: '河北', shanxi: '山西', liaoning: '辽宁', jilin: '吉林', heilongjiang: '黑龙江',
+  jiangsu: '江苏', zhejiang: '浙江', anhui: '安徽', fujian: '福建', jiangxi: '江西',
+  shandong: '山东', henan: '河南', hubei: '湖北', hunan: '湖南', guangdong: '广东',
+  hainan: '海南', sichuan: '四川', guizhou: '贵州', yunnan: '云南', shaanxi: '陕西',
+  gansu: '甘肃', qinghai: '青海', taiwan: '台湾', 'inner mongolia': '内蒙古',
+  guangxi: '广西', tibet: '西藏', xizang: '西藏', ningxia: '宁夏', xinjiang: '新疆',
+  'hong kong': '香港', macau: '澳门', macao: '澳门',
+  nanjing: '江苏', suzhou: '江苏', hangzhou: '浙江', guangzhou: '广东', shenzhen: '广东',
+  chengdu: '四川', wuhan: '湖北', xian: "陕西", jinan: '山东', qingdao: '山东',
+  zhengzhou: '河南', changsha: '湖南', fuzhou: '福建', xiamen: '福建', hefei: '安徽',
+  shenyang: '辽宁', dalian: '辽宁', harbin: '黑龙江', changchun: '吉林', kunming: '云南',
+  guiyang: '贵州', nanning: '广西', haikou: '海南', lanzhou: '甘肃', xining: '青海',
+  yinchuan: '宁夏', urumqi: '新疆', lhasa: '西藏', hohhot: '内蒙古', taiyuan: '山西',
+  shijiazhuang: '河北', nanchang: '江西',
+}
+
+/** 中文界面下将中国省份/城市英文名转为中文 */
+export function localizeCity(city: string, lang: string): string {
+  if (!city) return ''
+  if (!lang.startsWith('zh')) return city
+  const key = city.trim().toLowerCase()
+  return CN_CITY_ZH[key] || city
+}
+
 /** 将后端国家名转为本地化显示名（地图仍使用英文 key） */
 export function localizeCountry(name: string, code: string | undefined, lang: string): string {
   const region = (code && code.length === 2 ? code : '').toUpperCase()
