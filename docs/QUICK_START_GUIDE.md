@@ -531,7 +531,7 @@ firewall:
 - **管理 API Token**（顶层 `api_tokens`）：sha256 hex 列表，`Authorization: Bearer <token>` 仅可用于 `/api/v1/preheat/` 端点（CI 预热自动化），不能访问其他管理 API。
 - **推送扩展**：`prerender.push` 支持百度/Bing 每日限额与 cron 计划，`indexnow_enabled`/`indexnow_key` 支持 IndexNow 协议。
 - **SSL/ACME**：全局 `ssl` 节支持 Let's Encrypt 自动申请与续签，`ssl.dns` 支持 DNS-01（cloudflare/aliyun/tencentcloud 等）通配符证书；站点级 `sites[].ssl` 支持强制 HTTPS 与 HSTS。
-- **商业授权**（`commercial`）：1 个站点永久免费全功能，多站点按 `max_sites`/年费授权；私有化部署可设 `max_sites: -1`。
+- **开源许可**：MIT 许可，全部功能开放，不限制站点数量（历史 `commercial` 配置段已移除，残留配置会被忽略）。
 - **管理控制台安全**：支持两步验证（2FA）、配置加密（`PRERENDER_MASTER_KEY`）、配置备份与恢复（`/api/v1/system/backup|restore`）。
 
 ## 支持与反馈

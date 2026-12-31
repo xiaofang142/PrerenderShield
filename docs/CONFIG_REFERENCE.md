@@ -148,14 +148,9 @@
 | `seo.llm.prompts.keyword_extraction` | string | `""` | 关键词提取提示词 |
 | `seo.llm.prompts.structured_data` | string | `""` | 结构化数据（JSON-LD）生成提示词 |
 
-## commercial — 商业授权
+## commercial — 已移除（全面开源）
 
-| 键 | 类型 | 默认 | 说明 |
-|----|------|------|------|
-| `commercial.plan` | string | `free` | `free` / `per-site` / `private-source`；`COMMERCIAL_PLAN` 可覆盖 |
-| `commercial.max_sites` | int | `1` | 站点数上限；1 站点永久免费；`-1` = 不限（私有化授权）；`COMMERCIAL_MAX_SITES` 可覆盖 |
-| `commercial.site_price_usd_per_year` | int | `99` | 超出免费额度后单站点年费（USD）；`COMMERCIAL_SITE_PRICE_USD_PER_YEAR` 可覆盖 |
-| `commercial.private_deploy_price_usd` | int | `9999` | 私有化源码交付费用（USD）；`COMMERCIAL_PRIVATE_DEPLOY_PRICE_USD` 可覆盖 |
+项目已全面开源（MIT），不再包含任何站点数量限制或授权校验，`commercial` 配置段已删除。旧配置中残留的 `commercial:` 会被 YAML 解析忽略，可直接删除。
 
 ## api_tokens — 管理 API Token
 

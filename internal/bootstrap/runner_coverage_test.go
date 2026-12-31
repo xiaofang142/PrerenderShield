@@ -102,7 +102,6 @@ func bootstrapTestConfig(t *testing.T, apiPort, consolePort int) *config.Config 
 	cfg.Monitoring.MetricsPersistence.Enabled = false
 	cfg.Monitoring.Alerting.Enabled = false
 	cfg.Monitoring.PrometheusAddress = ""
-	cfg.Commercial.MaxSites = 1
 	return cfg
 }
 

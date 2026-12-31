@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 
 	"prerender-shield/internal/config"
-	"prerender-shield/internal/licensing"
 	"prerender-shield/internal/logging"
 	"prerender-shield/internal/monitoring"
 	"prerender-shield/internal/redis"
@@ -22,7 +21,7 @@ import (
 
 // validateDomains 校验站点域名格式：
 // 非空、无协议前缀、无路径/查询参数、不含空白字符。
-// 允许任意合法域名（localhost / IP / 真实域名），站点数量由 licensing 策略另行限制。
+// 允许任意合法域名（localhost / IP / 真实域名），不限制站点数量。
 func validateDomains(domains []string) error {
 	// 站点必须至少绑定一个域名：下游 saveSiteStatsToRedis 依赖 Domains[0]
 	if len(domains) == 0 {
@@ -409,24 +408,7 @@ func (c *SitesController) AddSite(ctx *gin.Context) {
 	// 为新站点生成唯一ID
 	site.ID = uuid.New().String()
 
-	// 从配置管理器获取当前配置并更新
-	currentConfig := c.configManager.GetConfig()
-	policy := licensing.NewPolicy(currentConfig.Commercial)
-	if !policy.AllowsAdditionalSite(len(currentConfig.Sites)) {
-		ctx.JSON(http.StatusPaymentRequired, gin.H{
-			"code":    402,
-			"message": policy.UpgradeMessage(len(currentConfig.Sites)),
-			"data": gin.H{
-				"current_sites":            len(currentConfig.Sites),
-				"max_sites":                policy.MaxSites,
-				"site_price_usd_per_year":  policy.SitePriceUSDPerYear,
-				"private_deploy_price_usd": policy.PrivateDeployPriceUSD,
-				"billing_model":            "one_site_free_all_features_then_99_usd_per_site_per_year",
-			},
-		})
-		return
-	}
-
+	// 全面开源：不限制站点数量
 	// P0-3: 使用事务性 Mutate，持久化失败时不会污染内存中的配置
 	if err := c.configManager.Mutate(func(c *config.Config) (*config.Config, error) {
 		c.Sites = append(c.Sites, site)

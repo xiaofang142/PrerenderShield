@@ -224,7 +224,7 @@ sites:
 | WAF / 防火墙 | 规则编辑（热加载）、GeoIP 名单、CC 阈值 |
 | 日志 | 访问日志/爬虫日志检索，含 GeoIP 归属地 |
 | SSL | ACME 自动证书申请与续期（HTTP-01 / DNS-01 通配符 / 手动导入）——见 [SSL/ACME 证书管理使用指南](features/acme-ssl-guide.md) |
-| 系统设置 | 缓存、监控、商业授权 |
+| 系统设置 | 缓存、监控、系统配置 |
 
 实时通道：`ws://<host>:9597/ws/realtime?token=<JWT>`（控制台反向代理 `/ws/` 到管理 API；直连管理 API 亦可：`ws://<host>:9598/ws/realtime?token=<JWT>`）。
 
@@ -303,7 +303,7 @@ Base URL：`http://<host>:9598/api/v1`，认证方式 `Authorization: Bearer <JW
 ## FAQ
 
 **Q: 是开源的吗？商业使用要付费吗？**
-核心功能开源免费自托管。商业版按站点授权/私有化整体授权，详见官网 Pricing 或配置段 `commercial`。
+全面开源（MIT 许可），所有功能完整开放，不限制站点数量，商业使用、修改、私有化部署均免费，无需购买授权。
 
 **Q: 和 Prerender.io / Cloudflare 有什么区别？**
 自托管零持续费用、渲染与 WAF 一体、数据自主可控。详细对比见官网 `/competitor-comparison`。

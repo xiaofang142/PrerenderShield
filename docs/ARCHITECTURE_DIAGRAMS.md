@@ -690,7 +690,6 @@ graph TB
         App["App<br/>JWT密钥/工作线程数"]
         SSL["SSL<br/>ACME邮箱/证书目录"]
         SEO["SEO<br/>sitemap/robots配置"]
-        Commercial["Commercial<br/>商业版配置"]
         Sites["Sites[]<br/>站点配置列表"]
     end
 

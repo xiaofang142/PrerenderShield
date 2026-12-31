@@ -266,33 +266,6 @@ func TestSitesController_AddSite_Success(t *testing.T) {
 	assert.NotEmpty(t, mockRedis.storedStats)
 }
 
-// TestSitesController_AddSite_LicenseLimit 免费版仅 1 站点 → 402
-func TestSitesController_AddSite_LicenseLimit(t *testing.T) {
-	cfg := &config.Config{
-		Sites:      []config.SiteConfig{{ID: "existing", Name: "Existing", Domains: []string{"a.example"}}},
-		Commercial: config.CommercialConfig{MaxSites: 1},
-		Dirs:       config.DirsConfig{StaticDir: t.TempDir()},
-	}
-	mockCM := &MockConfigManager{config: cfg}
-	controller := NewSitesController(mockCM, nil, &MockSiteHandler{}, nil, nil, nil, nil, cfg)
-
-	router := ginNewRouter()
-	router.POST("/sites", controller.AddSite)
-
-	body := map[string]interface{}{
-		"name":    "Second Site",
-		"domains": []string{"b.example"},
-		"port":    freePort(t),
-		"mode":    "static",
-	}
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/sites", jsonBody(t, body))
-	req.Header.Set("Content-Type", "application/json")
-	router.ServeHTTP(w, req)
-	assert.Equal(t, http.StatusPaymentRequired, w.Code)
-	assert.Contains(t, w.Body.String(), "licensed")
-}
-
 // TestSitesController_AddSite_NoDomains 域名缺失 → 400
 func TestSitesController_AddSite_NoDomains(t *testing.T) {
 	cfg := &config.Config{Dirs: config.DirsConfig{StaticDir: t.TempDir()}}

@@ -218,18 +218,6 @@ seo:
       keyword_extraction: "从以下内容提取5-10个SEO关键词："
       structured_data: "为以下页面生成Schema.org JSON-LD结构化数据："
 
-# 商业授权配置
-# 商业策略：
-# - 1 个站点永久免费，且不阉割功能
-# - 超过 1 个站点后，按站点数量收费：99 美元 / 站点 / 年
-# - 源码私有化部署交付：9999 美元软件费用
-# - 私有化源码授权可将 max_sites 设置为 -1 表示不限站点
-commercial:
-  plan: "free"  # free, per-site, private-source
-  max_sites: 1
-  site_price_usd_per_year: 99
-  private_deploy_price_usd: 9999
-
 # 监控配置
 monitoring:
   enabled: true

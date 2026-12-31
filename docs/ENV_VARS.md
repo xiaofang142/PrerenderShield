@@ -33,10 +33,6 @@
 | `STORAGE_TYPE` | from config (`redis`) | no | Override storage backend (`redis` / `memory`) |
 | `MONITORING_ENABLED` | from config (`true`) | no | Enable/disable monitoring |
 | `MONITORING_PROMETHEUS_ADDRESS` | `:9090` | no | Prometheus metrics server listen address |
-| `COMMERCIAL_PLAN` | from config (`free`) | no | Licensing plan override (`free` / `per-site` / `private-source`) |
-| `COMMERCIAL_MAX_SITES` | from config (`1`) | no | Commercial licensing site limit override (`-1` = unlimited) |
-| `COMMERCIAL_SITE_PRICE_USD_PER_YEAR` | from config (`99`) | no | Commercial per-site yearly price override |
-| `COMMERCIAL_PRIVATE_DEPLOY_PRICE_USD` | from config (`9999`) | no | Commercial private-deployment price override |
 | `ACME_DIRECTORY_URL` | Let's Encrypt staging/production | no | Custom ACME directory URL (private CA / local Pebble testing); takes priority over `ssl.production` |
 | `ACME_TLS_INSECURE` | off | no | Set to `1` to skip TLS verification against a custom ACME directory (testing only) |
 | `ENVIRONMENT` | - | no | Deployment environment label (development/staging/production), attached to telemetry |

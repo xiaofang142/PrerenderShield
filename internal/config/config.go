@@ -165,20 +165,10 @@ type Config struct {
 	SSL SSLConfig `yaml:"ssl"`
 	// SEO 配置
 	SEO SEOConfig `yaml:"seo"`
-	// 商业授权配置
-	Commercial CommercialConfig `yaml:"commercial"`
 	// 管理 API Token 列表（sha256 hex 存储形态，原文不落盘；仅 /api/v1/preheat/ 端点可用）
 	APITokens []string `yaml:"api_tokens" json:"api_tokens"`
 	// 站点列表
 	Sites []SiteConfig `yaml:"sites"`
-}
-
-// CommercialConfig 商业授权配置
-type CommercialConfig struct {
-	MaxSites              int    `yaml:"max_sites" json:"max_sites"`                               // 免费版默认 1 个站点，付费授权按站点数放开
-	Plan                  string `yaml:"plan" json:"plan"`                                         // free, per-site, private-source
-	SitePriceUSDPerYear   int    `yaml:"site_price_usd_per_year" json:"site_price_usd_per_year"`   // 超过免费站点后的单站点年费
-	PrivateDeployPriceUSD int    `yaml:"private_deploy_price_usd" json:"private_deploy_price_usd"` // 源码私有化部署软件费用
 }
 
 // SEOConfig SEO 全局配置
@@ -354,8 +344,14 @@ type RateLimitConfig struct {
 
 // ActionConfig 防火墙动作配置
 type ActionConfig struct {
+	// DefaultAction 命中后的动作：block（默认，403）/ log（仅记录放行）/ challenge（JS 工作量挑战）/ redirect
 	DefaultAction string `yaml:"default_action" json:"default_action"`
 	BlockMessage  string `yaml:"block_message" json:"block_message"`
+	// ObserveMode 观察模式：全局只记录不拦截（等价于 DefaultAction=log，优先级最高）
+	ObserveMode bool `yaml:"observe_mode" json:"observe_mode"`
+	// RedirectURL / RedirectCode：DefaultAction=redirect 时使用
+	RedirectURL  string `yaml:"redirect_url" json:"redirect_url"`
+	RedirectCode int    `yaml:"redirect_code" json:"redirect_code"`
 }
 
 // PrerenderConfig 渲染预热配置
@@ -900,12 +896,6 @@ func defaultConfig() *Config {
 				Temperature: 0.3,
 				MaxRetries:  2,
 			},
-		},
-		Commercial: CommercialConfig{
-			MaxSites:              1,
-			Plan:                  "free",
-			SitePriceUSDPerYear:   99,
-			PrivateDeployPriceUSD: 9999,
 		},
 		Sites: []SiteConfig{defaultSite},
 	}

@@ -119,29 +119,6 @@ api.interceptors.response.use(
       }
     }
 
-    // 处理 402 站点授权超限：后端已返回友好文案与价格信息，
-    // 此处统一弹出升级引导（避免各调用点只显示原始 status 文案）
-    if (error.response && error.response.status === 402) {
-      const data = error.response.data as { message?: string; data?: { message?: string } } | undefined
-      const upgradeMsg =
-        data?.data?.message ||
-        data?.message ||
-        '免费版支持 1 个站点，添加更多站点需要购买站点授权（$99/站点/年）'
-
-      // 动态导入 antd，避免 api 模块与 UI 库的循环依赖
-      import('antd').then(({ Modal }) => {
-        Modal.confirm({
-          title: '站点授权升级',
-          content: `${upgradeMsg}。如需购买，请访问定价页或通过"联系"渠道开通。`,
-          okText: '查看定价',
-          cancelText: '稍后再说',
-          onOk: () => window.open('https://prerender.websitetool.cn/pricing', '_blank'),
-        })
-      }).catch(() => {
-        console.warn('站点授权超限: ' + upgradeMsg)
-      })
-    }
-
     return Promise.reject(error)
   }
 )
