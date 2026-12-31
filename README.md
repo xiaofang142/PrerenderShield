@@ -10,6 +10,9 @@
   <a href="https://prerender.websitetool.cn">
     <img src="https://img.shields.io/badge/官网-prerender.websitetool.cn-brightgreen" alt="官网">
   </a>
+  <a href="https://github.com/xiaofang142/PrerenderShield/releases/latest">
+    <img src="https://img.shields.io/github/v/release/xiaofang142/PrerenderShield?label=release" alt="Latest Release">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="License">
   </a>
@@ -61,7 +64,9 @@ curl -fsSL https://prerender.websitetool.cn/install.sh | bash
 
 ## 1. 项目介绍
 
-**Prerender Shield** 是一款创新的企业级 Web 应用中间件，将 **OWASP Top 10 安全防护** 与 **智能渲染预热** 功能深度集成，专为解决前后端分离架构下的 SEO 优化和安全防护痛点而设计。
+**Prerender Shield** 是一款开源自托管的 Web 应用中间件，定位为 **「对标雷池的 WAF 防护 + SEO 预渲染 + AI 引擎优化」一体化**：同一条请求链路里完成安全检测 → 爬虫识别 → 按需渲染 → 结构化数据注入，专为解决前后端分离架构下的 SEO 优化和安全防护痛点而设计。
+
+> 📦 **功能发布**：每个版本的功能清单随 [GitHub Releases](https://github.com/xiaofang142/PrerenderShield/releases) 发布，官网同步展示在 [更新日志](https://prerender.websitetool.cn/changelog) 页面。
 
 ### 🎯 **核心价值主张**
 - **一体化解决方案**：安全防护 + SEO 优化，一套系统解决两个核心问题
@@ -91,6 +96,8 @@ curl -fsSL https://prerender.websitetool.cn/install.sh | bash
 | **组件安全漏洞** | 响应头安全策略、依赖组件加固 | 安全头配置、CSP 策略（CVE 依赖扫描规划中，尚未实现） |
 
 #### 高级安全特性
+- **运行模式**：`block` 阻断 / `observe` 观察（仅记录不拦截），WAF Settings 一键切换
+- **命中动作可配**：`block`（403）/ `log`（放行）/ `challenge`（轻量 JS 工作量证明挑战）/ `redirect`
 - **实时威胁检测**：毫秒级响应，自动拦截恶意请求
 - **自定义规则引擎**：支持基于正则表达式的自定义防护规则
 - **详细审计日志**：完整记录所有安全事件，支持溯源分析
@@ -114,6 +121,20 @@ curl -fsSL https://prerender.websitetool.cn/install.sh | bash
 - **智能过期**：基于内容哈希的缓存失效策略
 - **条件更新**：支持 If-Modified-Since、ETag 等 HTTP 缓存头
 - **预热机制**：支持 sitemap 解析和定时批量预热
+
+### 🔍 **SEO / AEO 引擎**
+
+#### 收录与结构化数据
+- **Meta 标签审计**：标题 / 描述 / 关键词分析，自动生成 OpenGraph、Twitter Card
+- **JSON-LD 结构化数据**：Article、Product、Organization、LocalBusiness、FAQPage、BreadcrumbList 6 类，支持页面类型自动检测与字段校验
+- **sitemap / robots.txt 自动生成**：站点级生成与托管（`/api/v1/seo/*`）
+
+#### AI 引擎优化（AEO）与推送
+- **8 种 AI 爬虫识别**：GPTBot、ClaudeBot、PerplexityBot、Google-Extended、Cohere-AI、FacebookBot、Applebot、Bytespider
+- **爬虫分类策略**：search / social / ai / generic 四类分别配置实时渲染、仅回缓存或透传
+- **LLM 文案优化**：可接 OpenAI / 智谱 / DeepSeek / Ollama
+- **IndexNow 即时推送**：Bing / Yandex / Naver / Seznam，key 文件自动托管
+- **爬虫真实性校验**：Google 族 rDNS 双向校验 + 官方 IP 段，log / block 双模式
 
 ### 🔄 **智能流量路由**
 
@@ -200,11 +221,15 @@ Prerender Shield 在市场上具有独特的定位，填补了现有产品的功
 ### 🛡️ **安全能力对比**
 | 安全特性 | Prerender Shield | Cloudflare WAF | 雷池 WAF |
 |---------|-----------------|---------------|---------|
+| **检测引擎** | 规则 + 行为分析（15 检测器；语义分析为路线图） | 规则 + ML | 智能语义分析 |
 | **OWASP 覆盖** | Top 10 完整覆盖 | Top 10 完整覆盖 | Top 10 完整覆盖 |
-| **自定义规则** | ✅ 支持 | ✅ 支持 | ✅ 支持 |
-| **实时更新** | 社区更新 | ✅ 云端实时更新 | ✅ 定期更新 |
+| **自定义规则** | ✅ 支持（热加载 + 规则测试） | ✅ 支持 | ✅ 支持 |
+| **观察模式（仅记录）** | ✅ 支持（站点级，一键切换） | ✅ 支持 | ✅ 支持 |
+| **人机验证 / Bot 挑战** | ⚠️ 轻量 JS 工作量证明（challenge 动作） | ✅ 专业 | ✅ 专业 |
+| **API 审计 / 插件扩展** | ❌ 规划中 | ✅ | ✅ |
+| **部署形态** | 反向代理接入 | 云 / DNS 接入 | 反代 / 路由 / 透明 / 镜像 |
 | **审计日志** | ✅ 完整记录 | ✅ 企业版支持 | ✅ 支持 |
-| **DDoS 防护** | 基础限流 | ✅ 专业防护 | ✅ 专业防护 |
+| **DDoS / CC 防护** | ⚠️ CC + 频率限制 + 基础 DDoS 检测 | ✅ 专业防护 | ✅ 专业防护 |
 
 ## 4. 安装与部署
 
@@ -640,8 +665,8 @@ npm run dev
 
 **Prerender Shield** - 让前后端分离网站既安全又 SEO 友好！
 
-**最后更新**：2026年8月31日  
-**版本**：v3.0.0  
+**最后更新**：2026年12月31日  
+**版本**：v3.1.0  
 **许可证**：MIT License  
 **项目状态**：生产就绪，欢迎试用和贡献
 
@@ -707,7 +732,7 @@ npm run dev
 | [API 清单](docs/API.md) | 全部 REST 端点、认证方式与错误码约定 |
 | [架构图](docs/ARCHITECTURE_DIAGRAMS.md) | 18 张 Mermaid 架构图覆盖全部功能模块 |
 | [架构清单](docs/architecture-inventory.md) | 完整模块架构、依赖关系、分层全景 |
-| [功能清单](docs/feature-inventory.md) | 96 项功能实现状态、代码位置、覆盖 |
+| [功能清单](docs/feature-inventory.md) | 功能实现状态、代码位置与覆盖（含 v3.1.0 WAF 运行模式/动作） |
 | [业务流](docs/business-flow.md) | 六大核心业务流程、配置流、权限模型 |
 | [技术问答](docs/TECHNICAL_QA.md) | 高频技术问题解答 |
 | [CHANGELOG](CHANGELOG.md) | 版本历史与变更记录 |

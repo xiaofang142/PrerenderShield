@@ -22,19 +22,86 @@ import (
 	"prerender-shield/internal/services"
 )
 
+// wafLogObserver 仅供测试观察写入的 WAF 日志（生产为 nil）
+var wafLogObserver func(models.AccessLog)
+
+// resolvedWafAction WAF 运行模式与命中动作解析结果
+type resolvedWafAction struct {
+	enabled      bool
+	action       string // block | log | challenge | redirect
+	message      string
+	redirectURL  string
+	redirectCode int
+}
+
+// resolveWafAction 合并内存配置与 WAF Settings（wafRepo）配置：
+//   - Enabled 以 wafRepo 为准（R12-BUG-2）
+//   - Mode=observe 强制 action=log；否则 wafRepo.Action 优先，回退 site.Firewall.ActionConfig.DefaultAction
+func resolveWafAction(site config.SiteConfig, wafRepo *repository.WafRepository) resolvedWafAction {
+	ac := site.Firewall.ActionConfig
+	ra := resolvedWafAction{
+		enabled:      site.Firewall.Enabled,
+		action:       strings.ToLower(strings.TrimSpace(ac.DefaultAction)),
+		message:      ac.BlockMessage,
+		redirectURL:  strings.TrimSpace(ac.RedirectURL),
+		redirectCode: ac.RedirectCode,
+	}
+	if ac.ObserveMode {
+		ra.action = "log"
+	}
+
+	if wafRepo != nil {
+		if wafCfg, err := wafRepo.GetWafConfigBySiteID(site.ID); err == nil && wafCfg != nil {
+			ra.enabled = wafCfg.Enabled
+			observed := strings.EqualFold(strings.TrimSpace(wafCfg.Mode), "observe")
+			if wafCfg.Action != "" && !observed {
+				ra.action = strings.ToLower(strings.TrimSpace(wafCfg.Action))
+			}
+			if strings.EqualFold(strings.TrimSpace(wafCfg.Mode), "block") && ra.action == "log" && !ac.ObserveMode {
+				// 显式切回阻断但未指定动作：恢复默认 block
+				ra.action = "block"
+			}
+			if observed {
+				ra.action = "log"
+			}
+			if strings.TrimSpace(wafCfg.RedirectURL) != "" {
+				ra.redirectURL = strings.TrimSpace(wafCfg.RedirectURL)
+			}
+		}
+	}
+
+	if ra.message == "" {
+		ra.message = "Request blocked by firewall"
+	}
+	switch ra.action {
+	case "block", "log", "challenge", "redirect":
+	default:
+		ra.action = "block"
+	}
+	if ra.action == "redirect" && ra.redirectURL == "" {
+		// 未配置跳转目标时回退阻断，避免把攻击者 302 到空地址
+		ra.action = "block"
+	}
+	if ra.redirectCode != http.StatusMovedPermanently && ra.redirectCode != http.StatusFound && ra.redirectCode != http.StatusTemporaryRedirect {
+		ra.redirectCode = http.StatusFound
+	}
+	return ra
+}
+
 // WafMiddleware implements the Web Application Firewall logic
 func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, redisClient *pkgredis.Client, geoIP services.GeoIPResolver, wafEngine *firewall.Engine, logWriter *WafLogWriter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 门禁读取权威源（R12-BUG-2 修复）：WAF Settings UI（PUT /sites/:id/waf）保存到
-		// wafRepo，而这里此前只读启动内存快照 site.Firewall.Enabled——两套存储互不相通，
-		// UI 开启 WAF 后实际流量永不防护。改为每次请求实时读 repo；repo 异常时回退内存值。
-		enabled := site.Firewall.Enabled
-		if wafRepo != nil {
-			if wafCfg, err := wafRepo.GetWafConfigBySiteID(site.ID); err == nil && wafCfg != nil {
-				enabled = wafCfg.Enabled
-			}
+		// wafRepo，而这里此前只读启动内存快照 site.Firewall.Enabled。改为每次请求实时读 repo；
+		// 同时解析运行模式（block/observe）与命中动作（block/log/challenge/redirect）。
+		ra := resolveWafAction(site, wafRepo)
+		if !ra.enabled {
+			c.Next()
+			return
 		}
-		if !enabled {
+
+		// challenge 动作：已通过 JS 工作量挑战的客户端直接放行（任意规则命中前统一校验）
+		if ra.action == "challenge" && verifyWafChallenge(c.Request, site.ID, time.Now()) {
 			c.Next()
 			return
 		}
@@ -46,8 +113,21 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 		requestID := uuid.New().String()
 		startTime := time.Now()
 
-		// Helper to log and block
-		block := func(reason, ruleID string, threat *types.Threat) {
+		// handle 按当前动作处理命中：记录日志并执行对应响应。
+		// log/observe 动作会放行请求（c.Next），其余动作阻断。
+		handle := func(reason, ruleID string, _ *types.Threat) {
+			action := ra.action
+			statusCode := http.StatusForbidden
+			if action == "log" {
+				statusCode = http.StatusOK
+			}
+			// 供大屏采集中间件识别拦截事件与规则类型（观察模式仅记录不拦截）
+			if action != "log" {
+				c.Set(ContextKeyWafBlocked, true)
+				c.Set(ContextKeyWafRuleID, ruleID)
+				c.Set(ContextKeyWafReason, reason)
+			}
+
 			log := models.AccessLog{
 				ID:          uuid.New().String(),
 				SiteID:      site.ID,
@@ -56,11 +136,14 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 				Method:      method,
 				RequestPath: requestPath,
 				UserAgent:   userAgent,
-				StatusCode:  403,
-				Action:      "block",
+				StatusCode:  statusCode,
+				Action:      action,
 				RuleID:      ruleID,
 				Reason:      reason,
 				CreatedAt:   time.Now(),
+			}
+			if wafLogObserver != nil {
+				wafLogObserver(log)
 			}
 
 			// 异步批量写入日志
@@ -70,21 +153,35 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 				wafRepo.CreateAccessLog(&log)
 			}
 
-			// 记录请求持续时间
 			duration := time.Since(startTime).Milliseconds()
 
-			// 返回响应
-			c.JSON(http.StatusForbidden, gin.H{
-				"code":       403,
-				"message":    site.Firewall.ActionConfig.BlockMessage,
-				"reason":     reason,
-				"request_id": requestID,
-			})
-			c.Abort()
-
-			// 输出日志
-			logging.DefaultLogger.Info("[WAF Blocked] [%dms] %s %s from %s - %s (Rule: %s)\n",
-				duration, method, requestPath, clientIP, reason, ruleID)
+			switch action {
+			case "log":
+				// 观察模式 / 仅记录：不拦截，继续放行
+				logging.DefaultLogger.Info("[WAF Observe] [%dms] %s %s from %s - %s (Rule: %s)\n",
+					duration, method, requestPath, clientIP, reason, ruleID)
+				c.Next()
+			case "redirect":
+				c.Redirect(ra.redirectCode, ra.redirectURL)
+				c.Abort()
+				logging.DefaultLogger.Info("[WAF Redirect] [%dms] %s %s from %s - %s (Rule: %s) -> %s\n",
+					duration, method, requestPath, clientIP, reason, ruleID, ra.redirectURL)
+			case "challenge":
+				serveWafChallenge(c, site.ID, requestID)
+				c.Abort()
+				logging.DefaultLogger.Info("[WAF Challenge] [%dms] %s %s from %s - %s (Rule: %s)\n",
+					duration, method, requestPath, clientIP, reason, ruleID)
+			default: // block
+				c.JSON(http.StatusForbidden, gin.H{
+					"code":       403,
+					"message":    ra.message,
+					"reason":     reason,
+					"request_id": requestID,
+				})
+				c.Abort()
+				logging.DefaultLogger.Info("[WAF Blocked] [%dms] %s %s from %s - %s (Rule: %s)\n",
+					duration, method, requestPath, clientIP, reason, ruleID)
+			}
 		}
 
 		// 1. Whitelist Check - 白名单直接放行
@@ -98,7 +195,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 		// 2. Blacklist Check - 黑名单直接阻断
 		for _, ip := range site.Firewall.Blacklist {
 			if ip == clientIP {
-				block("IP is in blacklist", "ip_blacklist", nil)
+				handle("IP is in blacklist", "ip_blacklist", nil)
 				return
 			}
 		}
@@ -110,7 +207,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 				// Check BlockList
 				for _, blockedCode := range site.Firewall.GeoIPConfig.BlockList {
 					if blockedCode == countryCode {
-						block("Country is blocked: "+countryCode, "geoip_block", nil)
+						handle("Country is blocked: "+countryCode, "geoip_block", nil)
 						return
 					}
 				}
@@ -125,7 +222,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 						}
 					}
 					if !allowed {
-						block("Country not in allow list: "+countryCode, "geoip_allow", nil)
+						handle("Country not in allow list: "+countryCode, "geoip_allow", nil)
 						return
 					}
 				}
@@ -134,7 +231,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 
 		// 4. Path Traversal Detection - 路径遍历检测
 		if isPathTraversal(requestPath) || isPathTraversal(userAgent) {
-			block("Path traversal detected", "path_traversal", nil)
+			handle("Path traversal detected", "path_traversal", nil)
 			return
 		}
 
@@ -149,12 +246,12 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 
 			count, err := atomicIncrWithExpire(ctx, rdb, key, time.Duration(window)*time.Second)
 			if err == nil && int(count) > limit {
-				block("Rate limit exceeded", "rate_limit", nil)
+				handle("Rate limit exceeded", "rate_limit", nil)
 				return
 			}
 		}
 
-		// 5. OWASP Content Detection - 内容威胁检测
+		// 6. OWASP Content Detection - 内容威胁检测
 		// R12-BUG-5 修复②：渲染引擎的回环导航（内部标记）跳过 WAF，
 		// 避免渲染器抓自家页面被自家拦截产生 403 渲染产物。
 		if wafEngine != nil && c.GetHeader("X-Prerender-Internal") == "" {
@@ -162,7 +259,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 			if err == nil && result != nil && !result.Allow {
 				for _, t := range result.Threats {
 					if t.Severity == "high" || t.Severity == "critical" || t.Severity == "" {
-						block(fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+						handle(fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
 						return
 					}
 				}

@@ -394,3 +394,53 @@ security/waf/
   └── 内网 IP 泄露
 输出: Threat{Type: SensitiveData, Severity: medium}
 ```
+
+---
+
+## 11. 运行模式与命中动作（v3.1.0）
+
+WAF 命中后的行为由「运行模式 + 命中动作」共同决定，站点级配置保存在 WAF Settings（`models.WafConfig`），
+未配置时回退到站点 YAML 的 `firewall.action`。中间件实现见 `internal/middleware/waf.go:resolveWafAction`。
+
+### 11.1 运行模式（`mode`）
+
+| 值 | 含义 | 行为 |
+|----|------|------|
+| `block`（默认） | 阻断模式 | 命中后按 `action` 执行拦截类动作 |
+| `observe` | 观察模式 | 强制按 `log` 处理：写访问日志（`action=log`，`status_code=200`），请求继续放行 |
+
+配置入口：控制台「站点 → WAF 设置 → 运行模式」（`PUT /api/v1/sites/:id/waf`，字段 `mode`）。
+
+### 11.2 命中动作（`action`）
+
+| 值 | 响应 | 日志 `action` | 说明 |
+|----|------|--------------|------|
+| `block`（默认） | 403 JSON（`message` 取 `block_message`） | `block` | 传统拦截 |
+| `log` | 放行（进入后续处理） | `log` | 仅记录，等价于全局观察 |
+| `challenge` | 403 HTML 挑战页 | `challenge` | 轻量 JS 工作量证明：浏览器求解 nonce 写入 `__ps_challenge` cookie 后刷新，服务端用同一 FNV-1a 摘要校验；校验通过放行。不等同于商业人机验证 |
+| `redirect` | 301/302/307 跳转到 `redirect_url` | `redirect` | 未配置 `redirect_url` 时自动回退为 `block` |
+
+补充规则：
+
+- `mode=observe` 优先级最高，无论 `action` 为何都按 `log` 处理
+- 留空字段表示保留原配置，便于旧版客户端兼容
+- `action=redirect` 必须提供 `redirect_url`，否则控制器返回 400
+- 挑战 cookie 校验窗口为 `exp-60s .. exp+8h`，跨站点 ID 无效（`internal/middleware/challenge.go`）
+
+### 11.3 配置示例
+
+```yaml
+firewall:
+  enabled: true
+  action:
+    default_action: block      # block | log | challenge | redirect
+    observe_mode: false        # true 等价于全局仅记录
+    block_message: "Request blocked by firewall"
+    redirect_url: "https://example.com/blocked"
+    redirect_code: 302
+```
+
+### 11.4 测试
+
+`internal/middleware/waf_actions_test.go` 覆盖：观察模式放行 + 日志、`log` 动作、`redirect`（目标/回退/非法值）、
+`challenge` 首访拦截 → 求解 cookie 放行、非法 cookie、过期/跨站凭证、挑战摘要稳定性、阻断响应 JSON 结构。

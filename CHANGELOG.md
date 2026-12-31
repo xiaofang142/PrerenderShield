@@ -5,9 +5,13 @@ All notable changes to Prerender Shield will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-31
 
 ### Added
+- WAF 运行模式 `observe`（观察，仅记录不拦截）与 `block`（阻断）双模式，控制台 WAF Settings 站点级配置、一键切换
+- WAF 命中动作可配：`block`（403）/ `log`（放行）/ `challenge`（轻量 JS 工作量证明挑战，无状态 cookie 校验）/ `redirect`（可配目标 URL 与 301/302/307）；`PUT /sites/:id/waf` 新增 `mode` / `action` / `redirect_url` 字段并校验
+- 新版本功能清单随 GitHub Release v3.1.0 发布，官网新增「更新日志」页面（/changelog）与 GitHub 入口
+- 官网定位升级为「对标雷池的 WAF + SEO 预渲染 + AI 引擎优化」三元叙事，修正缓存架构描述（Redis 单级缓存 / @desktop 单桶）
 - 爬虫响应条件请求（304）：200 响应携带弱 ETag（W/"sha256前16hex"）与 Last-Modified；命中 If-None-Match / If-Modified-Since 返回 304 无 body（Googlebot 原生支持，prerender.io/Rendertron 均未实现的爬虫带宽优化）
 - 爬虫响应 gzip 压缩：渲染 HTML >1KB 且客户端 Accept-Encoding 含 gzip 时自动压缩（stdlib 实现，Vary: Accept-Encoding）
 - 缓存 TTL 分级规则 `ttl_rules`：URL pattern（子串/`*` 通配）→ 站点 CacheTTL → 引擎默认 24h，首中生效；实时/预热/重渲三通道统一接线；控制台 Prerender 页可视编辑（最多 10 条，60..2592000 秒）

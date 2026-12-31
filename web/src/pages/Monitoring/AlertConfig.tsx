@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Card, Table, Button, Modal, Form, Input, Select, Space, Tag, message, Row, Col, Tabs, Tooltip, Popconfirm, Switch, InputNumber } from 'antd'
+import { Card, Table, Button, Modal, Form, Input, Select, Space, Tag, App, Row, Col, Tabs, Tooltip, Popconfirm, Switch, InputNumber } from 'antd'
 import { 
   PlusOutlined, 
   ReloadOutlined, 
@@ -13,7 +13,6 @@ import {
 import { monitoringApi } from '../../services/api'
 
 const { Option } = Select
-const { TabPane } = Tabs
 
 // 告警规则模板（名称/描述文案经 i18n 解析）
 const alertRuleTemplates = [
@@ -94,6 +93,7 @@ interface AlertRecord {
 
 const AlertConfig: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const [alertRules, setAlertRules] = useState<AlertRule[]>([])
   const [alertRecords, setAlertRecords] = useState<AlertRecord[]>([])
   const [loading, setLoading] = useState(false)
@@ -384,21 +384,17 @@ const AlertConfig: React.FC = () => {
     },
   ]
 
-  return (
-    <div>
-      <h1 className="page-title">{t('alertConfig.title')}</h1>
-      
-      <Tabs defaultActiveKey="rules">
-        {/* 告警规则 */}
-        <TabPane 
-          tab={
-            <Space>
-              <BellOutlined />
-              <span>{t('alertConfig.tabs.rules')}</span>
-            </Space>
-          } 
-          key="rules"
-        >
+  const tabItems = [
+    {
+      key: 'rules',
+      label: (
+        <Space>
+          <BellOutlined />
+          <span>{t('alertConfig.tabs.rules')}</span>
+        </Space>
+      ),
+      children: (
+        <>
           {/* 操作栏 */}
           <Card className="card" style={{ marginBottom: 16 }}>
             <Row justify="space-between" align="middle">
@@ -441,18 +437,19 @@ const AlertConfig: React.FC = () => {
               pagination={false}
             />
           </Card>
-        </TabPane>
-
-        {/* 告警记录 */}
-        <TabPane 
-          tab={
-            <Space>
-              <WarningOutlined />
-              <span>{t('alertConfig.tabs.records')}</span>
-            </Space>
-          } 
-          key="records"
-        >
+        </>
+      ),
+    },
+    {
+      key: 'records',
+      label: (
+        <Space>
+          <WarningOutlined />
+          <span>{t('alertConfig.tabs.records')}</span>
+        </Space>
+      ),
+      children: (
+        <>
           <Card className="card">
             <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
               <Col span={6}>
@@ -509,18 +506,19 @@ const AlertConfig: React.FC = () => {
               }}
             />
           </Card>
-        </TabPane>
-
-        {/* 通知渠道 */}
-        <TabPane 
-          tab={
-            <Space>
-              <CheckCircleOutlined />
-              <span>{t('alertConfig.tabs.channels')}</span>
-            </Space>
-          } 
-          key="channels"
-        >
+        </>
+      ),
+    },
+    {
+      key: 'channels',
+      label: (
+        <Space>
+          <CheckCircleOutlined />
+          <span>{t('alertConfig.tabs.channels')}</span>
+        </Space>
+      ),
+      children: (
+        <>
           <Card className="card">
             <div style={{ marginBottom: 16, color: '#666' }}>
               {t('alertConfig.channels.description')}
@@ -550,18 +548,19 @@ const AlertConfig: React.FC = () => {
               ))}
             </Row>
           </Card>
-        </TabPane>
-
-        {/* 规则模板 */}
-        <TabPane 
-          tab={
-            <Space>
-              <EditOutlined />
-              <span>{t('alertConfig.tabs.templates')}</span>
-            </Space>
-          } 
-          key="templates"
-        >
+        </>
+      ),
+    },
+    {
+      key: 'templates',
+      label: (
+        <Space>
+          <EditOutlined />
+          <span>{t('alertConfig.tabs.templates')}</span>
+        </Space>
+      ),
+      children: (
+        <>
           <Card className="card">
             <div style={{ marginBottom: 16, color: '#666' }}>
               {t('alertConfig.templates.description')}
@@ -590,8 +589,16 @@ const AlertConfig: React.FC = () => {
               ))}
             </Row>
           </Card>
-        </TabPane>
-      </Tabs>
+        </>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <h1 className="page-title">{t('alertConfig.title')}</h1>
+      
+      <Tabs defaultActiveKey="rules" items={tabItems} />
 
       {/* 添加/编辑规则弹窗 */}
       <Modal

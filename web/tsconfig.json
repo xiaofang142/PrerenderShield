@@ -18,7 +18,10 @@
     "baseUrl": ".",
     "paths": {
       "@prerender/utils": ["../../packages/utils/src/main.ts"],
-      "@prerender/design-tokens": ["../../packages/design-tokens/src/main.ts"]
+      "@prerender/design-tokens": ["../../packages/design-tokens/src/main.ts"],
+      "react": ["./node_modules/@types/react"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"]
     },
 
     /* Linting */

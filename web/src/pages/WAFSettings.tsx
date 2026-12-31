@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Switch, Select, Card, Divider, Row, Col, message } from 'antd';
+import { Form, Input, Button, Switch, Select, Card, Divider, Row, Col, App } from 'antd';
 import { ArrowLeftOutlined, SaveOutlined } from '@ant-design/icons';
 import { firewallApi, sitesApi } from '../services/api';
 import { useTranslation } from 'react-i18next';
@@ -8,8 +8,11 @@ import { useTranslation } from 'react-i18next';
 const WAFSettings: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t } = useTranslation()
+  const { message } = App.useApp();
   const [form] = Form.useForm();
+  const mode = Form.useWatch('mode', form);
+  const action = Form.useWatch('action', form);
   const [loading, setLoading] = useState(false);
   const [siteName, setSiteName] = useState('');
   // 竞态防护：路由参数快速变化时，旧请求的响应不再写入 state
@@ -40,6 +43,9 @@ const WAFSettings: React.FC = () => {
         // Map backend data to form
         form.setFieldsValue({
           enabled: config.enabled,
+          mode: config.mode || 'block',
+          action: config.action || 'block',
+          redirect_url: config.redirect_url || '',
           custom_block_page: config.custom_block_page,
           rate_limit_count: config.rate_limit_count,
           rate_limit_window: config.rate_limit_window,
@@ -89,13 +95,45 @@ const WAFSettings: React.FC = () => {
           onFinish={onFinish}
           initialValues={{
             enabled: true,
-            rate_limit_count: 100,
-            rate_limit_window: 5,
+            mode: 'block',
+            action: 'block',
           }}
         >
           <Form.Item name="enabled" label={t('wafSettings.enableFirewall')} valuePropName="checked">
             <Switch />
           </Form.Item>
+
+          <Divider orientation="left">{t('wafSettings.modeSection')}</Divider>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="mode" label={t('wafSettings.modeLabel')} help={t('wafSettings.modeHelp')}>
+                <Select
+                  options={[
+                    { value: 'block', label: t('wafSettings.modeBlock') },
+                    { value: 'observe', label: t('wafSettings.modeObserve') },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="action" label={t('wafSettings.actionLabel')} help={t('wafSettings.actionHelp')}>
+                <Select
+                  disabled={mode === 'observe'}
+                  options={[
+                    { value: 'block', label: t('wafSettings.actionBlock') },
+                    { value: 'log', label: t('wafSettings.actionLog') },
+                    { value: 'challenge', label: t('wafSettings.actionChallenge') },
+                    { value: 'redirect', label: t('wafSettings.actionRedirect') },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          {mode !== 'observe' && action === 'redirect' && (
+            <Form.Item name="redirect_url" label={t('wafSettings.redirectUrlLabel')} help={t('wafSettings.redirectUrlHelp')}>
+              <Input placeholder={t('wafSettings.redirectUrlPlaceholder')} />
+            </Form.Item>
+          )}
 
           <Divider orientation="left">{t('wafSettings.rateLimitSection')}</Divider>
           <Row gutter={16}>

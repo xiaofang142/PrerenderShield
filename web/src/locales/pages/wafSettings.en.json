@@ -22,6 +22,20 @@
     "saveSuccess": "WAF configuration saved",
     "saveFailedWithReason": "Save failed: {{reason}}",
     "saveFailed": "Save failed",
-    "fetchConfigFailed": "Failed to load WAF configuration"
+    "fetchConfigFailed": "Failed to load WAF configuration",
+    "modeSection": "Mode & Action",
+    "modeLabel": "Running Mode",
+    "modeHelp": "Observe mode only logs attacks without blocking; switch back to block once false positives are understood",
+    "modeBlock": "Block (default)",
+    "modeObserve": "Observe (log only)",
+    "actionLabel": "Action on Match",
+    "actionHelp": "Forced to log-only while in observe mode",
+    "actionBlock": "Block (403)",
+    "actionLog": "Log only (pass through)",
+    "actionChallenge": "JS challenge (proof of work)",
+    "actionRedirect": "Redirect",
+    "redirectUrlLabel": "Redirect URL",
+    "redirectUrlHelp": "Target URL when action is Redirect",
+    "redirectUrlPlaceholder": "https://example.com/blocked"
   }
 }

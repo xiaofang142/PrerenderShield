@@ -22,6 +22,20 @@
     "saveSuccess": "WAF配置保存成功",
     "saveFailedWithReason": "保存失败: {{reason}}",
     "saveFailed": "保存失败",
-    "fetchConfigFailed": "获取WAF配置失败"
+    "fetchConfigFailed": "获取WAF配置失败",
+    "modeSection": "运行模式与命中动作",
+    "modeLabel": "运行模式",
+    "modeHelp": "观察模式只记录攻击日志不拦截，确认误报可控后再切回阻断",
+    "modeBlock": "阻断模式（默认）",
+    "modeObserve": "观察模式（仅记录）",
+    "actionLabel": "命中动作",
+    "actionHelp": "观察模式下固定为仅记录",
+    "actionBlock": "阻断（403）",
+    "actionLog": "仅记录（放行）",
+    "actionChallenge": "人机挑战（JS 工作量证明）",
+    "actionRedirect": "重定向",
+    "redirectUrlLabel": "重定向目标 URL",
+    "redirectUrlHelp": "命中且动作为“重定向”时跳转到该地址",
+    "redirectUrlPlaceholder": "https://example.com/blocked"
   }
 }

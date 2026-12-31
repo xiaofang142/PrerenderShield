@@ -369,3 +369,79 @@ func TestWafRepositoryInMemory(t *testing.T) {
 	assert.Equal(t, int64(0), total)
 	assert.Empty(t, attackLogs)
 }
+
+func putWafConfig(t *testing.T, router *gin.Engine, payload map[string]interface{}) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(payload)
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("PUT", "/sites/test-site/waf", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+	return w
+}
+
+func getWafConfig(t *testing.T, router *gin.Engine) map[string]interface{} {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/sites/test-site/waf", nil)
+	router.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]interface{}
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data, _ := resp["data"].(map[string]interface{})
+	return data
+}
+
+func TestFirewallController_UpdateWafConfig_ModeAndAction(t *testing.T) {
+	_, router := setupFirewallController()
+
+	// 观察模式持久化
+	w := putWafConfig(t, router, map[string]interface{}{
+		"enabled": true, "mode": "observe", "action": "block",
+	})
+	assert.Equal(t, http.StatusOK, w.Code)
+	data := getWafConfig(t, router)
+	assert.Equal(t, "observe", data["mode"])
+	assert.Equal(t, "block", data["action"])
+
+	// 切回阻断 + challenge
+	w = putWafConfig(t, router, map[string]interface{}{
+		"enabled": true, "mode": "block", "action": "challenge",
+	})
+	assert.Equal(t, http.StatusOK, w.Code)
+	data = getWafConfig(t, router)
+	assert.Equal(t, "block", data["mode"])
+	assert.Equal(t, "challenge", data["action"])
+
+	// redirect + 目标地址
+	w = putWafConfig(t, router, map[string]interface{}{
+		"enabled": true, "mode": "block", "action": "redirect", "redirect_url": "https://example.com/blocked",
+	})
+	assert.Equal(t, http.StatusOK, w.Code)
+	data = getWafConfig(t, router)
+	assert.Equal(t, "redirect", data["action"])
+	assert.Equal(t, "https://example.com/blocked", data["redirect_url"])
+}
+
+func TestFirewallController_UpdateWafConfig_Validation(t *testing.T) {
+	_, router := setupFirewallController()
+
+	cases := []struct {
+		name    string
+		payload map[string]interface{}
+	}{
+		{"invalid mode", map[string]interface{}{"enabled": true, "mode": "monitor"}},
+		{"invalid action", map[string]interface{}{"enabled": true, "action": "explode"}},
+		{"redirect without url", map[string]interface{}{"enabled": true, "mode": "block", "action": "redirect"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := putWafConfig(t, router, tc.payload)
+			assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+		})
+	}
+
+	// observe 模式下 action=redirect 不要求 redirect_url（会被强制按 log 处理）
+	w := putWafConfig(t, router, map[string]interface{}{"enabled": true, "mode": "observe", "action": "redirect"})
+	assert.Equal(t, http.StatusOK, w.Code)
+}

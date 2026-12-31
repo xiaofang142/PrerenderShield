@@ -22,6 +22,20 @@
     "saveSuccess": "WAF 설정이 저장되었습니다",
     "saveFailedWithReason": "저장 실패: {{reason}}",
     "saveFailed": "저장 실패",
-    "fetchConfigFailed": "WAF 설정 조회 실패"
+    "fetchConfigFailed": "WAF 설정 조회 실패",
+    "modeSection": "실행 모드 및 동작",
+    "modeLabel": "실행 모드",
+    "modeHelp": "관찰 모드는 공격을 기록만 하고 차단하지 않습니다",
+    "modeBlock": "차단 모드(기본)",
+    "modeObserve": "관찰 모드(기록만)",
+    "actionLabel": "일치 시 동작",
+    "actionHelp": "관찰 모드에서는 기록만 합니다",
+    "actionBlock": "차단(403)",
+    "actionLog": "기록만(통과)",
+    "actionChallenge": "JS 챌린지(PoW)",
+    "actionRedirect": "리다이렉트",
+    "redirectUrlLabel": "리다이렉트 URL",
+    "redirectUrlHelp": "동작이 리다이렉트일 때 이동할 대상",
+    "redirectUrlPlaceholder": "https://example.com/blocked"
   }
 }

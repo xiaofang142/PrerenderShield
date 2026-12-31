@@ -22,6 +22,20 @@
     "saveSuccess": "WAF設定を保存しました",
     "saveFailedWithReason": "保存に失敗しました: {{reason}}",
     "saveFailed": "保存に失敗しました",
-    "fetchConfigFailed": "WAF設定の取得に失敗しました"
+    "fetchConfigFailed": "WAF設定の取得に失敗しました",
+    "modeSection": "実行モードとアクション",
+    "modeLabel": "実行モード",
+    "modeHelp": "観察モードは攻撃を記録するだけで遮断しません",
+    "modeBlock": "遮断モード（既定）",
+    "modeObserve": "観察モード（記録のみ）",
+    "actionLabel": "一致時のアクション",
+    "actionHelp": "観察モードでは記録のみになります",
+    "actionBlock": "遮断（403）",
+    "actionLog": "記録のみ（通過）",
+    "actionChallenge": "JS チャレンジ（PoW）",
+    "actionRedirect": "リダイレクト",
+    "redirectUrlLabel": "リダイレクト URL",
+    "redirectUrlHelp": "アクションがリダイレクトの場合の遷移先",
+    "redirectUrlPlaceholder": "https://example.com/blocked"
   }
 }
