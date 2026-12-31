@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -12,20 +13,27 @@ import (
 
 // AuthController 认证控制器
 type AuthController struct {
-	userManager   *auth.UserManager
-	jwtManager    *auth.JWTManager
-	auditLogger   *audit.Logger
-	twoFactorAuth *auth.TwoFactorAuth
+	userManager     *auth.UserManager
+	jwtManager      *auth.JWTManager
+	auditLogger     *audit.Logger
+	twoFactorAuth   *auth.TwoFactorAuth
+	loginProtection *auth.LoginProtection
 }
 
 // NewAuthController 创建认证控制器实例
 func NewAuthController(userManager *auth.UserManager, jwtManager *auth.JWTManager, auditLogger *audit.Logger, twoFactorAuth *auth.TwoFactorAuth) *AuthController {
 	return &AuthController{
-		userManager:   userManager,
-		jwtManager:    jwtManager,
-		auditLogger:   auditLogger,
-		twoFactorAuth: twoFactorAuth,
+		userManager:     userManager,
+		jwtManager:      jwtManager,
+		auditLogger:     auditLogger,
+		twoFactorAuth:   twoFactorAuth,
+		loginProtection: auth.NewLoginProtection(nil),
 	}
+}
+
+// SetLoginProtection 注入登录暴力破解防护（DI 装配时传入 Redis 客户端；未注入时为 no-op）
+func (c *AuthController) SetLoginProtection(p *auth.LoginProtection) {
+	c.loginProtection = p
 }
 
 // CheckFirstRun 检查是否是首次运行
@@ -55,7 +63,20 @@ func (c *AuthController) Login(ctx *gin.Context) {
 	var err error
 	clientIP := ctx.ClientIP()
 
-	if c.userManager.IsFirstRun() {
+	// 暴力破解防护：首跑建号分支不参与（无可猜测凭据）；被封禁直接 429
+	firstRun := c.userManager.IsFirstRun()
+	if !firstRun {
+		if banned, retry := c.loginProtection.BeforeLogin(clientIP, req.Username); banned {
+			if c.auditLogger != nil {
+				c.auditLogger.Log(audit.Entry{UserID: req.Username, Action: audit.ActionLogin, Resource: "system", Detail: "login blocked by brute force protection", Severity: audit.SeverityWarning, ClientIP: clientIP, Status: "denied"})
+			}
+			ctx.Header("Retry-After", fmt.Sprintf("%d", retry))
+			ctx.JSON(http.StatusTooManyRequests, gin.H{"code": http.StatusTooManyRequests, "message": "Too many failed login attempts, please try again later"})
+			return
+		}
+	}
+
+	if firstRun {
 		// P0-23: First run 仍然自动创建首个管理员
 		// (后续可由该管理员通过 Admin API 创建更多用户)
 		user, err = c.userManager.CreateUser(req.Username, req.Password)
@@ -72,10 +93,17 @@ func (c *AuthController) Login(ctx *gin.Context) {
 			if c.auditLogger != nil {
 				c.auditLogger.Log(audit.Entry{UserID: req.Username, Action: audit.ActionLogin, Resource: "system", Detail: "authentication failed", Severity: audit.SeverityWarning, ClientIP: clientIP, Status: "denied"})
 			}
+			// 渐进延迟：失败后指数退避（封顶 25s），拖慢在线爆破
+			if delay := c.loginProtection.RecordLoginFailure(clientIP, req.Username); delay > 0 {
+				time.Sleep(delay)
+			}
 			ctx.JSON(http.StatusUnauthorized, gin.H{"code": http.StatusUnauthorized, "message": "Invalid username or password"})
 			return
 		}
 	}
+
+	// 密码验证成功：清空该组合的失败历史
+	c.loginProtection.RecordLoginSuccess(clientIP, req.Username)
 
 	token, err := c.jwtManager.GenerateToken(user.ID, user.Username)
 	if err != nil {
@@ -257,9 +285,22 @@ func (c *AuthController) VerifyLogin2FA(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "Unauthorized"})
 		return
 	}
+	clientIP := ctx.ClientIP()
+	// 2FA 暴力破解防护：uid/IP 双计数，锁定期 429
+	if banned, retry := c.loginProtection.Before2FA("", clientIP); banned {
+		ctx.Header("Retry-After", fmt.Sprintf("%d", retry))
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many failed verification attempts, please try again later"})
+		return
+	}
 	uid, uname, nonce, err := c.jwtManager.Validate2FAToken(authHeader[7:])
 	if err != nil {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "Invalid or expired 2FA challenge"})
+		return
+	}
+	// 挑战级防护：uid 维度封禁检查（token 解出 uid 后）
+	if banned, retry := c.loginProtection.Before2FA(uid, clientIP); banned {
+		ctx.Header("Retry-After", fmt.Sprintf("%d", retry))
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many failed verification attempts, please try again later"})
 		return
 	}
 	// 防重放：挑战 nonce 必须仍在且匹配，验证后立即删除
@@ -268,9 +309,14 @@ func (c *AuthController) VerifyLogin2FA(ctx *gin.Context) {
 		return
 	}
 	if err := c.twoFactorAuth.Verify2FA(uid, req.Code); err != nil {
+		// 渐进延迟 + uid/IP 计数（达到阈值锁 TOTP 验证 15min）
+		if delay := c.loginProtection.Record2FAFailure(uid, clientIP); delay > 0 {
+			time.Sleep(delay)
+		}
 		ctx.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "Invalid verification code"})
 		return
 	}
+	c.loginProtection.Record2FASuccess(uid, clientIP)
 	token, err := c.jwtManager.GenerateToken(uid, uname)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "Failed to generate token"})

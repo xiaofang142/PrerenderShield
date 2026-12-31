@@ -1,6 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom'
 import { Suspense, lazy } from 'react'
-import { ConfigProvider, Spin } from 'antd'
+import { ConfigProvider, App as AntApp, Spin } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import enUS from 'antd/locale/en_US'
 import jaJP from 'antd/locale/ja_JP'
@@ -34,6 +34,8 @@ const WAFSettings = lazy(() => import('./pages/WAFSettings'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const SSLPage = lazy(() => import('./pages/SSL'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
+const WafTrafficScreen = lazy(() => import('./pages/WafScreen/WafTrafficScreen'))
+const WafBigScreen = lazy(() => import('./pages/WafScreen/WafBigScreen'))
 
 // Import layout
 import MainLayout from './components/layouts/MainLayout'
@@ -102,12 +104,14 @@ function App() {
 
   return (
     <ConfigProvider locale={getAntdLocale()} theme={theme}>
-      <ErrorBoundary>
-        <AuthProvider>
-          <Router>
+      <AntApp>
+        <ErrorBoundary>
+          <AuthProvider>
+            <Router>
             <Suspense fallback={<PageLoading />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
+                <Route path="/waf/screen/bigscreen" element={<PrivateRoute><WafBigScreen /></PrivateRoute>} />
                 <Route element={<PrivateRoute><MainLayout><Outlet /></MainLayout></PrivateRoute>}>
                 <Route path="/" element={<Overview />} />
                 <Route path="/sites" element={<Sites />} />
@@ -115,6 +119,7 @@ function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/firewall" element={<Firewall />} />
                 <Route path="/firewall/rules" element={<FirewallRules />} />
+                <Route path="/waf/screen/traffic" element={<WafTrafficScreen />} />
                 <Route path="/prerender" element={<Prerender />} />
                 <Route path="/prerender/preheat" element={<Preheat />} />
                 <Route path="/prerender/push" element={<Push />} />
@@ -131,6 +136,7 @@ function App() {
           </Router>
         </AuthProvider>
       </ErrorBoundary>
+      </AntApp>
     </ConfigProvider>
   )
 }

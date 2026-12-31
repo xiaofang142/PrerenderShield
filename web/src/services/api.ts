@@ -165,6 +165,13 @@ export const overviewApi = {
 }
 
 // 防火墙 API
+export const screenApi = {
+  getOverview: (params: { range?: string; start?: string; end?: string }) =>
+    api.get('/waf/screen/overview', { params }),
+  getBigScreen: () => api.get('/waf/screen/bigscreen'),
+  getRealtime: () => api.get('/waf/screen/realtime'),
+}
+
 export const firewallApi = {
   getWafConfig: (siteId: string) => api.get(`/sites/${siteId}/waf`),
   updateWafConfig: (siteId: string, config: any) => api.put(`/sites/${siteId}/waf`, config),

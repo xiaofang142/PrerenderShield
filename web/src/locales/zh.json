@@ -33,7 +33,9 @@
     "prerender": "渲染预热",
     "alertConfig": "告警配置",
     "ssl": "SSL 证书",
-    "systemSettings": "系统设置"
+    "systemSettings": "系统设置",
+    "wafTrafficScreen": "WAF 流量监控",
+    "wafBigScreen": "WAF 态势大屏"
   },
   "system": {
     "visitOfficial": "访问官网"

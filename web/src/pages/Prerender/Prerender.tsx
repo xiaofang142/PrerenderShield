@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Row, Col, Statistic, Button, Modal, Input, message, Table, Select, Form, InputNumber, Switch, Divider, Space } from 'antd'
+import { Card, Row, Col, Statistic, Button, Modal, Input, App, Table, Select, Form, InputNumber, Switch, Divider, Space } from 'antd'
 import { CodeOutlined, PlayCircleOutlined, FireOutlined, ReloadOutlined, SaveOutlined, SettingOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons'
 import { prerenderApi, sitesApi, extractErrorMessage } from '../../services/api'
 import { useSites } from '../../hooks/useSites'
@@ -14,6 +14,7 @@ const CATEGORY_POLICY_OPTIONS = ['render', 'cache_only', 'passthrough'] as const
 
 const Prerender: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const { sites, selectedSiteId: selectedSite, setSelectedSiteId: setSelectedSite } = useSites({
     autoSelectFirst: true,
     onFetchError: (msg) => message.error(msg),
@@ -485,7 +486,7 @@ const Prerender: React.FC = () => {
         <Table
           columns={columns}
           dataSource={renderHistory}
-          rowKey={(_record, index) => (index || 0).toString()}
+          rowKey={(record) => `${record?.time}-${record?.url}`}
           pagination={{ pageSize: 10 }}
         />
       </Card>

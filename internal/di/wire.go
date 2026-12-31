@@ -77,7 +77,7 @@ var ProviderSet = wire.NewSet(
 
 // NewRedis 创建 Redis 客户端（Wire 提供者）
 func NewRedis(cfg *config.Config) (*redis.Client, error) {
-	return redisutil.ParseRedisURL(cfg.Cache.RedisURL)
+	return redisutil.ParseRedisURLWithDB(cfg.Cache.RedisURL, cfg.Cache.RedisDB)
 }
 
 // NewConfig 创建配置（Wire 提供者）

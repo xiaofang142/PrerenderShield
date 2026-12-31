@@ -502,7 +502,7 @@ const Sites: React.FC = () => {
 
   // 下载文件
   const handleDownload = (file: any) => {
-    message.info(t('sites.messages.downloading', { name: file.name }))
+    messageApi.info(t('sites.messages.downloading', { name: file.name }))
     // 创建临时下载链接
     const downloadLink = document.createElement('a');
     downloadLink.href = `/api/v1/sites/${currentSite?.id}/static${file.path}`;
@@ -1832,7 +1832,7 @@ const Sites: React.FC = () => {
         onOk={handleCountrySelectorOk}
         onCancel={() => setCountrySelectorVisible(false)}
         width={700}
-        bodyStyle={{ maxHeight: '600px', overflowY: 'auto' }}
+        styles={{ body: { maxHeight: '600px', overflowY: 'auto' } }}
       >
         <div style={{ marginBottom: 16 }}>
           <Input 

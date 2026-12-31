@@ -1,5 +1,5 @@
 import React from 'react'
-import { Button, message, Dropdown } from 'antd'
+import { Button, App, Dropdown } from 'antd'
 import { DownloadOutlined, FileExcelOutlined, FileTextOutlined } from '@ant-design/icons'
 
 interface ExportButtonProps {
@@ -13,6 +13,7 @@ const ExportButton: React.FC<ExportButtonProps> = ({
   columns, 
   filename = 'export' 
 }) => {
+  const { message } = App.useApp()
   // 导出为CSV
   const exportToCSV = () => {
     try {

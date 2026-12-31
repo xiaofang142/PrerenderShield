@@ -1,0 +1,386 @@
+# checksum: sha256:687f79b5cfb5da9e7eea8d86523044c7d01ac79d618097c5299d9e68d412b64a
+# last_modified: 2026-09-01T01:48:40Z
+server:
+    address: 0.0.0.0
+    api_port: 9598
+    console_port: 9597
+    public_api_url: http://localhost:9598
+dirs:
+    data_dir: /Users/xiaofang/Documents/www/prerender/prerender-shield/data
+    static_dir: /Users/xiaofang/Documents/www/prerender/prerender-shield/static
+    certs_dir: /Users/xiaofang/Documents/www/prerender/prerender-shield/certs
+    admin_static_dir: /Users/xiaofang/Documents/www/prerender/prerender-shield/bin/web
+cache:
+    type: redis
+    redis_url: localhost:6379
+    redis_password: ""
+    redis_db: 9
+    memory_size: 1000
+    redis_pool:
+        max_active: 20
+        max_idle: 10
+        idle_timeout: 5m0s
+        pool_timeout: 30s
+storage:
+    type: redis
+monitoring:
+    enabled: true
+    prometheus_address: :9090
+    alerting:
+        enabled: false
+        rules_path: ""
+        notifications:
+            webhook:
+                enabled: false
+                url: ""
+                secret: ""
+            email:
+                enabled: false
+                smtp_host: ""
+                smtp_port: 0
+                username: ""
+                password: ""
+                from: ""
+                to: []
+    metrics_persistence:
+        enabled: false
+        interval: 0
+        retention_hours: 0
+        aggregate_enabled: false
+        aggregate_interval: 0
+app:
+    version: 3.0.0
+    official_url: https://prerender.websitetool.cn
+ssl:
+    enabled: false
+    auto_renew: false
+    email: ""
+    production: false
+    http_port: 0
+    check_interval: 0s
+    renew_before_days: 0
+    max_retries: 0
+    retry_delay: 0s
+    webhook_url: ""
+    dns:
+        provider: ""
+        credentials: {}
+seo:
+    sitemap:
+        enabled: true
+        base_url: http://evidence.local
+        output_dir: ""
+        change_freq: ""
+        default_priority: ""
+        include_patterns: []
+        exclude_patterns: []
+    robots:
+        enabled: true
+        output_dir: ""
+        sitemap_url: ""
+        rules: []
+    llm:
+        enabled: false
+        provider: ""
+        api_key: ""
+        api_url: ""
+        model: ""
+        max_tokens: 0
+        temperature: 0
+        timeout: ""
+        max_retries: 0
+        prompts:
+            title_optimization: ""
+            description_optimization: ""
+            keyword_extraction: ""
+            structured_data: ""
+api_tokens: []
+sites:
+    - id: 04e4ab80-2be4-4ebf-9f51-01b178107c30
+      name: c16proxy
+      domains:
+        - c16.local
+      port: 8300
+      mode: proxy
+      proxy:
+        target_url: http://localhost:9300
+      redirect:
+        status_code: 0
+        target_url: ""
+      firewall:
+        enabled: false
+        rules_path: ""
+        action:
+            default_action: ""
+            block_message: ""
+        geoip:
+            enabled: false
+            allow_list: []
+            block_list: []
+            database_path: ""
+            api_provider: ""
+            api_key: ""
+        rate_limit:
+            enabled: false
+            requests: 0
+            window: 0
+            ban_time: 0
+        cc_protection:
+            enabled: false
+            rules: []
+        threat_intel:
+            enabled: false
+            sources: []
+            global_key: ""
+            max_ips: 0
+            concurrency: 0
+        blacklist: []
+        whitelist: []
+        bot_verify:
+            enabled: false
+            mode: ""
+      prerender:
+        enabled: false
+        pool_size: 0
+        min_pool_size: 0
+        max_pool_size: 0
+        timeout: 0
+        cache_ttl: 0
+        idle_timeout: 0
+        dynamic_scaling: false
+        scaling_factor: 0
+        scaling_interval: 0
+        preheat:
+            enabled: true
+            sitemap_url: http://localhost:9300/sitemap.xml
+            schedule: ""
+            concurrency: 2
+            default_priority: 0
+            max_depth: 0
+        push:
+            enabled: false
+            baidu_api: ""
+            baidu_token: ""
+            bing_api: ""
+            bing_token: ""
+            baidu_daily_limit: 0
+            bing_daily_limit: 0
+            push_domain: ""
+            schedule: ""
+            indexnow_enabled: false
+            indexnow_key: ""
+        crawler_headers: []
+        use_default_headers: false
+        include_patterns: []
+        exclude_patterns: []
+        max_concurrency: 0
+        stale_while_revalidate: null
+        category_policy: {}
+        ttl_rules: []
+      routing:
+        rules: []
+      file_integrity:
+        enabled: false
+        check_interval: 0
+        hash_algorithm: ""
+      ssl:
+        enabled: false
+        http_port: 0
+        cert_file: ""
+        key_file: ""
+        auto_cert: false
+        force_https: false
+        hsts: false
+        hsts_max_age: 0
+    - id: 10f440d8-6af6-4faa-9db9-59b16af40648
+      name: c17waf
+      domains:
+        - c17.local
+      port: 8305
+      mode: proxy
+      proxy:
+        target_url: http://localhost:9300
+      redirect:
+        status_code: 0
+        target_url: ""
+      firewall:
+        enabled: true
+        rules_path: ""
+        action:
+            default_action: block
+            block_message: Blocked by WAF
+        geoip:
+            enabled: false
+            allow_list: []
+            block_list: []
+            database_path: ""
+            api_provider: ""
+            api_key: ""
+        rate_limit:
+            enabled: false
+            requests: 0
+            window: 0
+            ban_time: 0
+        cc_protection:
+            enabled: false
+            rules: []
+        threat_intel:
+            enabled: false
+            sources: []
+            global_key: ""
+            max_ips: 0
+            concurrency: 0
+        blacklist: []
+        whitelist: []
+        bot_verify:
+            enabled: false
+            mode: ""
+      prerender:
+        enabled: false
+        pool_size: 0
+        min_pool_size: 0
+        max_pool_size: 0
+        timeout: 0
+        cache_ttl: 0
+        idle_timeout: 0
+        dynamic_scaling: false
+        scaling_factor: 0
+        scaling_interval: 0
+        preheat:
+            enabled: false
+            sitemap_url: ""
+            schedule: ""
+            concurrency: 0
+            default_priority: 0
+            max_depth: 0
+        push:
+            enabled: false
+            baidu_api: ""
+            baidu_token: ""
+            bing_api: ""
+            bing_token: ""
+            baidu_daily_limit: 0
+            bing_daily_limit: 0
+            push_domain: ""
+            schedule: ""
+            indexnow_enabled: false
+            indexnow_key: ""
+        crawler_headers: []
+        use_default_headers: false
+        include_patterns: []
+        exclude_patterns: []
+        max_concurrency: 0
+        stale_while_revalidate: null
+        category_policy: {}
+        ttl_rules: []
+      routing:
+        rules: []
+      file_integrity:
+        enabled: false
+        check_interval: 0
+        hash_algorithm: ""
+      ssl:
+        enabled: false
+        http_port: 0
+        cert_file: ""
+        key_file: ""
+        auto_cert: false
+        force_https: false
+        hsts: false
+        hsts_max_age: 0
+    - id: a1b650ef-27c1-4802-83ba-b9c3c71842bc
+      name: c19wafprerender
+      domains:
+        - c19.local
+      port: 8310
+      mode: proxy
+      proxy:
+        target_url: http://localhost:9300
+      redirect:
+        status_code: 0
+        target_url: ""
+      firewall:
+        enabled: true
+        rules_path: ""
+        action:
+            default_action: block
+            block_message: Blocked by WAF
+        geoip:
+            enabled: false
+            allow_list: []
+            block_list: []
+            database_path: ""
+            api_provider: ""
+            api_key: ""
+        rate_limit:
+            enabled: false
+            requests: 0
+            window: 0
+            ban_time: 0
+        cc_protection:
+            enabled: false
+            rules: []
+        threat_intel:
+            enabled: false
+            sources: []
+            global_key: ""
+            max_ips: 0
+            concurrency: 0
+        blacklist: []
+        whitelist: []
+        bot_verify:
+            enabled: false
+            mode: ""
+      prerender:
+        enabled: true
+        pool_size: 0
+        min_pool_size: 0
+        max_pool_size: 0
+        timeout: 30
+        cache_ttl: 3600
+        idle_timeout: 0
+        dynamic_scaling: false
+        scaling_factor: 0
+        scaling_interval: 0
+        preheat:
+            enabled: false
+            sitemap_url: ""
+            schedule: ""
+            concurrency: 0
+            default_priority: 0
+            max_depth: 0
+        push:
+            enabled: false
+            baidu_api: ""
+            baidu_token: ""
+            bing_api: ""
+            bing_token: ""
+            baidu_daily_limit: 0
+            bing_daily_limit: 0
+            push_domain: ""
+            schedule: ""
+            indexnow_enabled: false
+            indexnow_key: ""
+        crawler_headers: []
+        use_default_headers: false
+        include_patterns: []
+        exclude_patterns: []
+        max_concurrency: 0
+        stale_while_revalidate: null
+        category_policy: {}
+        ttl_rules: []
+      routing:
+        rules: []
+      file_integrity:
+        enabled: false
+        check_interval: 0
+        hash_algorithm: ""
+      ssl:
+        enabled: false
+        http_port: 0
+        cert_file: ""
+        key_file: ""
+        auto_cert: false
+        force_https: false
+        hsts: false
+        hsts_max_age: 0

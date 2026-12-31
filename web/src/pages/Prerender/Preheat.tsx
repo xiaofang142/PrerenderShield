@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Row, Col, Statistic, Button, Select, Space, message, Table, Tag, Popconfirm, Input } from 'antd'
+import { Card, Row, Col, Statistic, Button, Select, Space, App, Table, Tag, Popconfirm, Input } from 'antd'
 import { ReloadOutlined, FireOutlined, PlayCircleOutlined, DeleteOutlined, SearchOutlined, SyncOutlined, StopOutlined } from '@ant-design/icons'
 import { useSites } from '../../hooks/useSites'
 import { prerenderApi } from '../../services/api'
@@ -19,6 +19,7 @@ interface CacheEntry {
 
 const Preheat: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const { sites, selectedSiteId, setSelectedSiteId } = useSites({
     autoSelectFirst: true,
     filter: (site) => site.mode === 'static',

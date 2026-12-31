@@ -145,6 +145,17 @@ func (s *GeoIPService) Close() error {
 	return nil
 }
 
+// GetServerLocation 返回服务器地理位置（WAF 大屏攻击地图目标点）
+func (s *GeoIPService) GetServerLocation() *GeoLocation {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.serverLocation == nil {
+		return nil
+	}
+	cp := *s.serverLocation
+	return &cp
+}
+
 // LookupCountryISO 快速查询IP所属国家代码 (用于WAF)
 func (s *GeoIPService) LookupCountryISO(ip string) (string, error) {
 	// 1. 检查是否为内网IP

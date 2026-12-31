@@ -30,6 +30,7 @@ type Controllers struct {
 	SystemController     *controllers.SystemController
 	SSLController        *controllers.SSLController
 	SEOController        *controllers.SEOController
+	ScreenController     *controllers.ScreenController
 }
 
 // SetupControllers 创建并配置所有控制器实例
@@ -118,11 +119,22 @@ func SetupControllers(
 	// configProvider：每请求返回最新配置。Mutate 为 copy-on-write 换指针，
 	// 若控制器持有启动快照，站点增删改后其视图将永久陈旧（缺陷：clear-cache 报 Site not found）。
 	configProvider := func() *config.Config { return configManager.GetConfig() }
+	// 登录暴力破解防护（组合键+IP 双计数、渐进延迟、阶梯封禁；Redis 故障 fail-open）
+	authController := controllers.NewAuthController(userManager, jwtManager, auditLogger, twoFactorAuth)
+	authController.SetLoginProtection(auth.NewLoginProtection(redisClient))
 	controllersSet := &Controllers{
-		AuthController:       controllers.NewAuthController(userManager, jwtManager, auditLogger, twoFactorAuth),
+		AuthController:       authController,
 		OverviewController:   controllers.NewOverviewController(cfg, monitor, visitLogMgr, crawlerLogMgr, wafRepo, sslMgr),
 		MonitoringController: controllers.NewMonitoringController(monitor, redisClient),
-		FirewallController:   controllers.NewFirewallController(wafRepo),
+		FirewallController:   controllers.NewFirewallControllerWithDeps(wafRepo, &controllers.FirewallControllerDeps{
+		// R12-BUG-2: WAF 开关保存后同步 site.Firewall.Enabled 并重启站点处理器
+		ConfigManager: configManager,
+		SiteServerMgr: siteServerMgr,
+		SiteHandler:   siteHandler,
+		CrawlerLogMgr: crawlerLogMgr,
+		VisitLogMgr:   visitLogMgr,
+		Monitor:       monitor,
+	}),
 		CrawlerController:    controllers.NewCrawlerController(crawlerLogMgr),
 		PreheatController:    controllers.NewPreheatController(prerenderManager, redisClient, scheduler, cfg),
 		PushController:       controllers.NewPushController(pushManager, redisClient, cfg),
@@ -133,6 +145,7 @@ func SetupControllers(
 		SystemController: controllers.NewSystemController(redisClient),
 		SSLController:    sslController,
 		SEOController:    controllers.NewSEOController(cfg),
+		ScreenController: controllers.NewScreenController(configProvider, redisClient, visitLogMgr),
 	}
 	controllersSet.OverviewController.SetConfigProvider(configProvider)
 	controllersSet.PreheatController.SetConfigProvider(configProvider)

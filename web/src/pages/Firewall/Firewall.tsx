@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Row, Col, Button, Table, message, Select, Tag, Space, Tooltip } from 'antd'
+import { Card, Row, Col, Button, Table, App, Select, Tag, Space, Tooltip } from 'antd'
 import { ReloadOutlined, StopOutlined, CheckCircleOutlined, GlobalOutlined, ClockCircleOutlined } from '@ant-design/icons'
 import { firewallApi, extractErrorMessage } from '../../services/api'
 import { useSites } from '../../hooks/useSites'
@@ -10,6 +10,7 @@ const { Option } = Select
 
 const Firewall: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const { sites, selectedSiteId: selectedSite, setSelectedSiteId: setSelectedSite } = useSites({
     autoSelectFirst: true,
     onFetchError: (msg) => message.error(msg),

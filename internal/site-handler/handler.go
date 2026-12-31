@@ -536,6 +536,9 @@ func (h *Handler) CreateSiteHandler(site config.SiteConfig, crawlerLogManager *l
 		})
 	}
 
+	// 大屏指标采集中间件 - 必须位于 WAF 之前，保证放行/拦截请求都能被统计
+	siteRouter.Use(middleware.ScreenMetricsMiddleware(site.ID))
+
 	// WAF中间件 - 最先执行，保护后续处理
 	siteRouter.Use(middleware.WafMiddleware(site, h.wafRepo, h.redisClient, h.geoIP, siteWafEngine, h.logWriter))
 

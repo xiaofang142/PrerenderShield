@@ -36,11 +36,13 @@ const (
 // diskCacheMaxEntries 磁盘缓存容量上限（超限按最早解析时间 LRU 淘汰）
 const diskCacheMaxEntries = 10000
 
-// verifiedHostnameSuffixes Google 官方 rDNS 验证流程的主机名后缀白名单
+// verifiedHostnameSuffixes 官方 rDNS 验证流程的主机名后缀白名单
+// （Google: Verify Googlebot 官方三后缀；Bing: PTR → *.search.msn.com）
 var verifiedHostnameSuffixes = []string{
 	"googlebot.com",
 	"google.com",
 	"googleusercontent.com",
+	"search.msn.com",
 }
 
 // resolver DNS 解析接口（net.Resolver 满足；测试注入假实现避免触外网）
@@ -123,7 +125,9 @@ func (v *Verifier) Peek(ip string) string {
 	return e.Result
 }
 
-// Verify 同步执行完整验证（缓存优先）。DNS 故障 fail-open 返回 ResultUnknown 且不入缓存。
+// Verify 同步执行完整验证（缓存优先）。
+// 验证链：CIDR 快路径（官方 IP 段内存匹配，免 DNS）→ rDNS 双向验证。
+// DNS 故障 fail-open 返回 ResultUnknown 且不入缓存。
 func (v *Verifier) Verify(ip string) string {
 	if ip == "" {
 		return ResultUnknown
@@ -132,8 +136,13 @@ func (v *Verifier) Verify(ip string) string {
 		return r
 	}
 
-	// singleflight：同一出口 IP 的并发爬虫请求只做一次 DNS 双向验证
+	// singleflight：同一出口 IP 的并发爬虫请求只做一次验证
 	fv, err, _ := v.group.Do(ip, func() (interface{}, error) {
+		// 快路径：命中官方公布的爬虫 IP 段 → 即刻 verified（零 DNS 成本）
+		if VerifyCIDR(ip) {
+			v.setCache(ip, cacheEntry{Result: ResultVerified, Host: "cidr", CachedAt: time.Now()})
+			return ResultVerified, nil
+		}
 		return v.verifyOnce(ip), nil
 	})
 	if err != nil {

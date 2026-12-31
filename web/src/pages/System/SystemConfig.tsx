@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Card, Form, InputNumber, Button, message, Spin, Typography, Divider, Row, Col } from 'antd'
+import { Card, Form, InputNumber, Button, App, Spin, Typography, Divider, Row, Col } from 'antd'
 import { SaveOutlined, SettingOutlined } from '@ant-design/icons'
 import { systemApi } from '../../services/api'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ const { Title, Text } = Typography
 
 const SystemConfig: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm()
@@ -80,7 +81,7 @@ const SystemConfig: React.FC = () => {
       </div>
 
       <Spin spinning={loading}>
-        <Card bordered={false} style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+        <Card variant="borderless" style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
           <Form
             form={form}
             layout="vertical"
@@ -100,7 +101,7 @@ const SystemConfig: React.FC = () => {
 
             <Row gutter={24}>
               <Col span={12}>
-                <Card title={t('system.accessLogCard')} bordered={true} size="small">
+                <Card title={t('system.accessLogCard')} variant="outlined" size="small">
                   <Form.Item
                     name="access_log_retention_days"
                     label={t('system.retentionDays')}
@@ -120,7 +121,7 @@ const SystemConfig: React.FC = () => {
               </Col>
               
               <Col span={12}>
-                <Card title={t('system.crawlerLogCard')} bordered={true} size="small">
+                <Card title={t('system.crawlerLogCard')} variant="outlined" size="small">
                   <Form.Item
                     name="crawler_log_retention_days"
                     label={t('system.retentionDays')}

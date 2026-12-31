@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { App } from 'antd'
 import api, { authApi } from '../../../services/api'
 
 // Mock i18n before importing Login
@@ -46,7 +47,7 @@ beforeEach(() => {
 
 describe('Login', () => {
   it('renders login form', async () => {
-    render(<MemoryRouter><Login /></MemoryRouter>)
+    render(<MemoryRouter><App><Login /></App></MemoryRouter>)
     await waitFor(() => {
       expect(screen.getByPlaceholderText('login.username')).toBeInTheDocument()
     })
@@ -55,7 +56,7 @@ describe('Login', () => {
   })
 
   it('validates required fields', async () => {
-    render(<MemoryRouter><Login /></MemoryRouter>)
+    render(<MemoryRouter><App><Login /></App></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'login.loginBtn' }))
     await waitFor(() => {
       expect(screen.getAllByText('login.inputUsername')[0]).toBeInTheDocument()
@@ -69,7 +70,7 @@ describe('Login', () => {
       data: { token: 't', username: 'u', force_change_password: false },
     } as any)
 
-    render(<MemoryRouter><Login /></MemoryRouter>)
+    render(<MemoryRouter><App><Login /></App></MemoryRouter>)
 
     const usernameInput = await screen.findByPlaceholderText('login.username')
     const passwordInput = await screen.findByPlaceholderText('login.password')

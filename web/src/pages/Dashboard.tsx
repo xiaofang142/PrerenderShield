@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Card, Row, Col, Statistic, Spin, message } from 'antd';
+import { Card, Row, Col, Statistic, Spin, App } from 'antd';
 import { SafetyCertificateOutlined, GlobalOutlined, ThunderboltOutlined, BugOutlined } from '@ant-design/icons';
 import BaseChart from '../components/charts/BaseChart';
 import type { EChartsOption } from 'echarts';
 import { overviewApi } from '../services/api';
-import { usePolling } from '@prerender/utils';
-import { pollingIntervals } from '@prerender/design-tokens';
+import { usePolling } from '../lib/prerender-utils';
+import { pollingIntervals } from '../lib/design-tokens';
 import { useRealtime, type RealtimeMessage } from '../hooks/useRealtime';
 import { useTranslation } from 'react-i18next';
 
@@ -33,7 +33,8 @@ interface DashboardStats {
 }
 
 const Dashboard: React.FC = () => {
-  const { t } = useTranslation();
+  const { t } = useTranslation()
+  const { message } = App.useApp();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats | null>(null);
 

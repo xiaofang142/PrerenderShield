@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { Card, Row, Col, Statistic, message, Progress } from 'antd'
+import { Card, Row, Col, Statistic, App, Progress } from 'antd'
 import type { EChartsOption } from 'echarts'
 import { monitoringApi } from '../../services/api'
 import BaseChart from '../../components/charts/BaseChart'
-import { usePolling } from '@prerender/utils'
-import { formatBytes, formatPercent } from '@prerender/utils'
-import { pollingIntervals } from '@prerender/design-tokens'
+import { usePolling } from '../../lib/prerender-utils'
+import { formatBytes, formatPercent } from '../../lib/prerender-utils'
+import { pollingIntervals } from '../../lib/design-tokens'
 import { useTranslation } from 'react-i18next'
 
 interface SystemStats {
@@ -70,6 +70,7 @@ const usageColor = (v: number) => (v > 80 ? '#f5222d' : '#52c41a')
 
 const Monitoring: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const [stats, setStats] = useState<SystemStats>(initialStats)
 
   // usePolling 统一管理轮询生命周期（卸载清理 + 页面不可见自动暂停）

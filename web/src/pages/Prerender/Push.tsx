@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Row, Col, Statistic, Button, Table, Select, message } from 'antd'
+import { Card, Row, Col, Statistic, Button, Table, Select, App } from 'antd'
 import { ReloadOutlined, UploadOutlined, BarChartOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import BaseChart from '../../components/charts/BaseChart'
@@ -10,6 +10,7 @@ const { Option } = Select
 
 const Push: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const { sites, selectedSiteId, setSelectedSiteId } = useSites({
     autoSelectFirst: true,
     onFetchError: (msg) => message.error(t('push.fetchSitesFailed') + ': ' + msg),

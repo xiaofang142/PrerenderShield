@@ -73,6 +73,10 @@ import system_en from './locales/pages/system.en.json'
 import system_ja from './locales/pages/system.ja.json'
 import system_ko from './locales/pages/system.ko.json'
 import system_zh from './locales/pages/system.zh.json'
+import wafScreen_en from './locales/pages/wafScreen.en.json'
+import wafScreen_ja from './locales/pages/wafScreen.ja.json'
+import wafScreen_ko from './locales/pages/wafScreen.ko.json'
+import wafScreen_zh from './locales/pages/wafScreen.zh.json'
 import wafSettings_en from './locales/pages/wafSettings.en.json'
 import wafSettings_ja from './locales/pages/wafSettings.ja.json'
 import wafSettings_ko from './locales/pages/wafSettings.ko.json'
@@ -115,6 +119,7 @@ pageFiles.push({ zh: sites_zh, en: sites_en, ja: sites_ja, ko: sites_ko })
 pageFiles.push({ zh: ssl_zh, en: ssl_en, ja: ssl_ja, ko: ssl_ko })
 pageFiles.push({ zh: system_zh, en: system_en, ja: system_ja, ko: system_ko })
 pageFiles.push({ zh: wafSettings_zh, en: wafSettings_en, ja: wafSettings_ja, ko: wafSettings_ko })
+pageFiles.push({ zh: wafScreen_zh, en: wafScreen_en, ja: wafScreen_ja, ko: wafScreen_ko })
   // 页面文件自带命名空间顶层键（如 { "sites": {...} }），直接深度合并进 translation 根
   for (const byLang of pageFiles) {
     for (const lang of Object.keys(byLang)) {

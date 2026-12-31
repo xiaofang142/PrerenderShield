@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Form, Input, Button, Typography, Modal, message, Alert, Dropdown } from 'antd'
+import { Card, Form, Input, Button, Typography, Modal, App, Alert, Dropdown } from 'antd'
 import { LoginOutlined, LockOutlined, InfoCircleOutlined, GlobalOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 const { Title, Paragraph } = Typography
 
 const Login: React.FC = () => {
+  const { message } = App.useApp()
   const { t, i18n } = useTranslation()
   const [loading, setLoading] = useState(false)
   // Modal状态

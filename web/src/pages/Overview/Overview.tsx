@@ -4,8 +4,8 @@ import echarts from '../../components/charts/echarts'
 import type { EChartsOption } from 'echarts'
 import BaseChart from '../../components/charts/BaseChart'
 import { overviewApi, monitoringApi, firewallApi } from '../../services/api'
-import { usePolling } from '@prerender/utils'
-import { pollingIntervals } from '@prerender/design-tokens'
+import { usePolling } from '../../lib/prerender-utils'
+import { pollingIntervals } from '../../lib/design-tokens'
 import { useTranslation } from 'react-i18next'
 
 const { Option } = Select
@@ -402,7 +402,7 @@ const Overview: React.FC = () => {
   usePolling(fetchData, { interval: pollingIntervals.dashboard })
 
   return (
-    <Spin spinning={loading} tip={t('common.loading')}>
+    <Spin spinning={loading}>
       <div>
         <h1 className="page-title">{t('menu.overview')}</h1>
         
@@ -411,7 +411,7 @@ const Overview: React.FC = () => {
           <h3 style={{ marginBottom: 16 }}>{t('overview.systemHealth')}</h3>
           <Row gutter={[16, 16]}>
             <Col span={8}>
-              <Card variant="outlined" bodyStyle={{ padding: '16px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '16px' } }}>
                 <Statistic title={t('overview.cpuUsage')} value={systemHealth.cpu} suffix="%" precision={1}
                   valueStyle={{ color: systemHealth.cpu > 90 ? '#ff4d4f' : systemHealth.cpu > 70 ? '#faad14' : '#52c41a' }} />
                 <Progress percent={systemHealth.cpu} showInfo={false} strokeColor={
@@ -420,7 +420,7 @@ const Overview: React.FC = () => {
               </Card>
             </Col>
             <Col span={8}>
-              <Card variant="outlined" bodyStyle={{ padding: '16px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '16px' } }}>
                 <Statistic title={t('overview.memoryUsage')} value={systemHealth.memory} suffix="%" precision={1}
                   valueStyle={{ color: systemHealth.memory > 85 ? '#ff4d4f' : systemHealth.memory > 70 ? '#faad14' : '#52c41a' }} />
                 <Progress percent={systemHealth.memory} showInfo={false} strokeColor={
@@ -429,7 +429,7 @@ const Overview: React.FC = () => {
               </Card>
             </Col>
             <Col span={8}>
-              <Card variant="outlined" bodyStyle={{ padding: '16px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '16px' } }}>
                 <Statistic title={t('overview.diskUsage')} value={systemHealth.disk} suffix="%" precision={1}
                   valueStyle={{ color: systemHealth.disk > 90 ? '#ff4d4f' : systemHealth.disk > 80 ? '#faad14' : '#52c41a' }} />
                 <Progress percent={systemHealth.disk} showInfo={false} strokeColor={
@@ -461,32 +461,32 @@ const Overview: React.FC = () => {
           {/* 统计数据行 */}
           <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
             <Col span={4}>
-              <Card variant="outlined" bodyStyle={{ padding: '12px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '12px' } }}>
                 <Statistic title="PV" value={stats.accessStats?.pv || accessStats.pv} valueStyle={{ color: '#1890ff', fontSize: '18px' }} />
               </Card>
             </Col>
             <Col span={4}>
-              <Card variant="outlined" bodyStyle={{ padding: '12px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '12px' } }}>
                 <Statistic title="UV" value={stats.accessStats?.uv || accessStats.uv} valueStyle={{ color: '#52c41a', fontSize: '18px' }} />
               </Card>
             </Col>
             <Col span={4}>
-              <Card variant="outlined" bodyStyle={{ padding: '12px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '12px' } }}>
                 <Statistic title="IP" value={stats.accessStats?.ip || accessStats.ip} valueStyle={{ color: '#faad14', fontSize: '18px' }} />
               </Card>
             </Col>
             <Col span={4}>
-              <Card variant="outlined" bodyStyle={{ padding: '12px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '12px' } }}>
                 <Statistic title={t('overview.totalRequests')} value={stats.totalRequests} valueStyle={{ color: '#1890ff', fontSize: '18px' }} />
               </Card>
             </Col>
             <Col span={4}>
-              <Card variant="outlined" bodyStyle={{ padding: '12px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '12px' } }}>
                 <Statistic title={t('overview.crawlerRequests')} value={stats.crawlerRequests} valueStyle={{ color: '#52c41a', fontSize: '18px' }} />
               </Card>
             </Col>
             <Col span={4}>
-              <Card variant="outlined" bodyStyle={{ padding: '12px' }}>
+              <Card variant="outlined" styles={{ body: { padding: '12px' } }}>
                 <Statistic title={t('overview.blockedRequests')} value={stats.blockedRequests} valueStyle={{ color: '#ff4d4f', fontSize: '18px' }} />
               </Card>
             </Col>
@@ -499,7 +499,7 @@ const Overview: React.FC = () => {
                   <BaseChart option={mapType === '2d' ? mapSeriesOption : barOption} />
                 ) : (
                   <div style={{ height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                    <Spin tip={t('common.loading')} />
+                    <Spin />
                   </div>
                 )}
               </div>
@@ -555,7 +555,7 @@ const Overview: React.FC = () => {
           <h3 style={{ marginBottom: 16 }}>{t('overview.renderCacheMetrics')}</h3>
           <Row gutter={[16, 16]}>
             <Col span={6}>
-              <Card variant="outlined" bodyStyle={{ padding: '20px', textAlign: 'center' }}>
+              <Card variant="outlined" styles={{ body: { padding: '20px', textAlign: 'center' } }}>
                 <Statistic 
                   title={t('overview.renderSuccessRate')} 
                   value={renderStats.successRate} 
@@ -572,7 +572,7 @@ const Overview: React.FC = () => {
               </Card>
             </Col>
             <Col span={6}>
-              <Card variant="outlined" bodyStyle={{ padding: '20px', textAlign: 'center' }}>
+              <Card variant="outlined" styles={{ body: { padding: '20px', textAlign: 'center' } }}>
                 <Statistic 
                   title={t('overview.cacheHitRate')} 
                   value={renderStats.cacheHitRate} 
@@ -589,7 +589,7 @@ const Overview: React.FC = () => {
               </Card>
             </Col>
             <Col span={6}>
-              <Card variant="outlined" bodyStyle={{ padding: '20px', textAlign: 'center' }}>
+              <Card variant="outlined" styles={{ body: { padding: '20px', textAlign: 'center' } }}>
                 <Statistic 
                   title={t('overview.avgRenderTime')} 
                   value={renderStats.avgRenderTime} 
@@ -603,7 +603,7 @@ const Overview: React.FC = () => {
               </Card>
             </Col>
             <Col span={6}>
-              <Card variant="outlined" bodyStyle={{ padding: '20px', textAlign: 'center' }}>
+              <Card variant="outlined" styles={{ body: { padding: '20px', textAlign: 'center' } }}>
                 <Statistic 
                   title={t('overview.securityEventsTotal')} 
                   value={securityEvents.length} 
@@ -621,14 +621,14 @@ const Overview: React.FC = () => {
         <Card className="card" style={{ marginTop: 16 }}>
           <Row gutter={[16, 16]}>
             <Col span={12}>
-              <Card title={t('overview.securityEventDistribution')} variant="outlined" bodyStyle={{ padding: '16px' }}>
+              <Card title={t('overview.securityEventDistribution')} variant="outlined" styles={{ body: { padding: '16px' } }}>
                 <div style={{ height: 300 }}>
                   <BaseChart option={securityPieOption} style={{ height: '100%' }} />
                 </div>
               </Card>
             </Col>
             <Col span={12}>
-              <Card title={t('overview.renderTimeDistribution')} variant="outlined" bodyStyle={{ padding: '16px' }}>
+              <Card title={t('overview.renderTimeDistribution')} variant="outlined" styles={{ body: { padding: '16px' } }}>
                 <div style={{ height: 300 }}>
                   <BaseChart option={renderPerformanceOption} style={{ height: '100%' }} />
                 </div>

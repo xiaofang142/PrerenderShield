@@ -39,7 +39,7 @@ func New(ctx context.Context, configPath string) (*Application, error) {
 	app.config = cfg
 
 	// 初始化 Redis (从配置中解析地址、密码、DB)
-	redisClient, err := redisutil.ParseRedisURL(cfg.Cache.RedisURL)
+	redisClient, err := redisutil.ParseRedisURLWithDB(cfg.Cache.RedisURL, cfg.Cache.RedisDB)
 	if err != nil {
 		return nil, fmt.Errorf("init redis: %w", err)
 	}

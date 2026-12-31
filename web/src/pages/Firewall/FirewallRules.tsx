@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Card, Table, Button, Modal, Form, Input, Select, Space, Tag, message, Row, Col, Tooltip, Popconfirm, Switch } from 'antd'
+import { Card, Table, Button, Modal, Form, Input, Select, Space, Tag, App, Row, Col, Tooltip, Popconfirm, Switch } from 'antd'
 import { 
   PlusOutlined, 
   ReloadOutlined, 
@@ -75,6 +75,7 @@ interface Rule {
 
 const FirewallRules: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const { sites, selectedSiteId: selectedSite, setSelectedSiteId: setSelectedSite } = useSites({
     autoSelectFirst: true,
     onFetchError: (msg) => message.error(msg),

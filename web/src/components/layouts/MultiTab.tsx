@@ -22,6 +22,8 @@ const routeTitleKeyMap: Record<string, [string, string]> = {
   '/ssl': ['multiTab', 'ssl'],
   '/settings': ['multiTab', 'settings'],
   '/dashboard': ['multiTab', 'dashboard'],
+  '/waf/screen/traffic': ['wafScreen', 'trafficScreenName'],
+  '/waf/screen/bigscreen': ['wafScreen', 'bigScreenName'],
 }
 
 interface TabItem {

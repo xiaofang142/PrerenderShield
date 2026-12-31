@@ -1,6 +1,6 @@
 import React from 'react'
-import { Layout, Menu, Button, message, Dropdown } from 'antd'
-import { MenuUnfoldOutlined, MenuFoldOutlined, DashboardOutlined, SecurityScanOutlined, CodeOutlined, BarChartOutlined, FileTextOutlined, BugOutlined, LogoutOutlined, CloudUploadOutlined, SettingOutlined, GlobalOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons'
+import { Layout, Menu, Button, App, Dropdown } from 'antd'
+import { MenuUnfoldOutlined, MenuFoldOutlined, DashboardOutlined, SecurityScanOutlined, CodeOutlined, BarChartOutlined, FileTextOutlined, BugOutlined, LogoutOutlined, CloudUploadOutlined, SettingOutlined, GlobalOutlined, SafetyCertificateOutlined, ToolOutlined, FundProjectionScreenOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +11,7 @@ const { Header, Sider, Content } = Layout
 
 const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { t, i18n } = useTranslation()
+  const { message } = App.useApp()
   const [collapsed, setCollapsed] = React.useState(false)
   const location = useLocation()
   const navigate = useNavigate()
@@ -113,6 +114,16 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               key: '/firewall',
               icon: <SecurityScanOutlined style={{ color: '#2f855a' }} />,
               label: <Link to="/firewall" style={{ color: '#333333' }}>{t('menu.firewall')}</Link>
+            },
+            {
+              key: '/waf/screen/traffic',
+              icon: <BarChartOutlined style={{ color: '#2f855a' }} />,
+              label: <Link to="/waf/screen/traffic" style={{ color: '#333333' }}>{t('menu.wafTrafficScreen')}</Link>
+            },
+            {
+              key: '/waf/screen/bigscreen',
+              icon: <FundProjectionScreenOutlined style={{ color: '#2f855a' }} />,
+              label: <Link to="/waf/screen/bigscreen" style={{ color: '#333333' }}>{t('menu.wafBigScreen')}</Link>
             },
             {
               key: '/firewall/rules',

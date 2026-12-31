@@ -21,6 +21,7 @@ import (
 	"prerender-shield/internal/redis"
 	"prerender-shield/internal/repository"
 	"prerender-shield/internal/scheduler"
+	"prerender-shield/internal/screen"
 	"prerender-shield/internal/services"
 	sitehandler "prerender-shield/internal/site-handler"
 	siteserver "prerender-shield/internal/site-server"
@@ -96,6 +97,9 @@ func NewContainer(deps ContainerDeps) (*Container, error) {
 
 	// 初始化 GeoIP
 	geoIPService := services.NewGeoIPService("")
+
+	// WAF 大屏实时指标采集器：注入 Redis（小时聚合/攻击事件）与 GeoIP（攻击归属地）
+	screen.Default.Configure(redisClient.GetRawClient(), geoIPService)
 
 	// 初始化监控
 	monitor := monitoring.NewMonitor(monitoring.Config{

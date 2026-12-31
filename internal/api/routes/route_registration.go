@@ -80,6 +80,11 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 			// 概览 API
 			protectedGroup.GET("/overview", controllers.OverviewController.GetOverview)
 
+			// WAF 大屏（浅色流量看板 / 深色态势大屏 / 实时指标）
+			protectedGroup.GET("/waf/screen/overview", controllers.ScreenController.GetOverview)
+			protectedGroup.GET("/waf/screen/bigscreen", controllers.ScreenController.GetBigScreen)
+			protectedGroup.GET("/waf/screen/realtime", controllers.ScreenController.GetRealtime)
+
 			// 监控 API
 			protectedGroup.GET("/monitoring/stats", controllers.MonitoringController.GetStats)
 			protectedGroup.GET("/monitoring/alerts/history", controllers.MonitoringController.GetAlertHistory)

@@ -211,8 +211,19 @@ func (s *Scheduler) executePreheat(siteName string) {
 
 	// 从Redis获取站点的URL列表
 	urls, err := s.redisClient.GetURLs(siteName)
-	if err != nil || len(urls) == 0 {
-		logging.DefaultLogger.Info("Failed to get URLs for site %s: %v\n", siteName, err)
+	if err != nil {
+		urls = nil
+	}
+	// URL 列表为空时自动发现兜底：配置的 sitemap URL + 静态站本机 sitemap.xml 反向读取
+	if len(urls) == 0 {
+		if cm := config.GetInstance(); cm != nil {
+			if site := prerender.SiteByID(cm.GetConfig().Sites, siteName); site != nil {
+				urls = prerender.DiscoverAndBackfill(site, s.redisClient, cm.GetConfig().Dirs.StaticDir)
+			}
+		}
+	}
+	if len(urls) == 0 {
+		logging.DefaultLogger.Info("No URLs to preheat for site %s\n", siteName)
 		return
 	}
 

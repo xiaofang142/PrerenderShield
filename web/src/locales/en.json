@@ -33,7 +33,9 @@
     "prerender": "Prerender",
     "alertConfig": "Alert Config",
     "ssl": "SSL Certificates",
-    "systemSettings": "System Settings"
+    "systemSettings": "System Settings",
+    "wafTrafficScreen": "WAF Traffic Monitor",
+    "wafBigScreen": "WAF Situation Screen"
   },
   "system": {
     "visitOfficial": "Visit Official Website"

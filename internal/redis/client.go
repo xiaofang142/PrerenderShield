@@ -964,6 +964,29 @@ func (c *Client) GetPushLogs(siteID string, limit, offset int) ([]interface{}, e
 	return result, nil
 }
 
+// ClearSiteCache 清除指定站点的爬虫渲染缓存（cache:<siteID>:* 及 :meta 副键）。
+// 用于站点静态内容变更（上传/删除/解压）后主动失效缓存，避免爬虫持续命中陈旧旧值
+// 或历史缓存（如空站时的 404）而看不到最新内容。
+func (c *Client) ClearSiteCache(siteID string) error {
+	if err := c.checkCircuitBreaker(); err != nil {
+		return err
+	}
+	keys, err := c.Keys(fmt.Sprintf("cache:%s:*", siteID))
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		c.recordSuccess()
+		return nil
+	}
+	if err := c.client.Del(c.ctx, keys...).Err(); err != nil {
+		c.recordFailure()
+		return err
+	}
+	c.recordSuccess()
+	return nil
+}
+
 // DeleteSiteData 删除站点数据
 func (c *Client) DeleteSiteData(siteID string) error {
 	if err := c.checkCircuitBreaker(); err != nil {

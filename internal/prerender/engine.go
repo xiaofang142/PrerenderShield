@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -267,13 +268,21 @@ func (e *engine) renderOnce(url string, timeout time.Duration) ([]byte, error) {
 	}
 	defer e.browserPool.Release(instance)
 
-	ctx, cancel := context.WithTimeout(instance.ChromeCtx, timeout)
+	// 复用浏览器进程(实例)，但每次渲染创建独立标签页上下文，避免 cancel 破坏
+	// chromedp 目标导致同实例二次渲染失败（见 chromedpRender 同一修复）。
+	tabCtx, tabCancel := chromedp.NewContext(instance.ChromeCtx)
+	defer tabCancel()
+
+	ctx, cancel := context.WithTimeout(tabCtx, timeout)
 	defer cancel()
 
 	var html string
 	err = chromedp.Run(ctx,
 		chromedp.Navigate(url),
 		chromedp.WaitReady("body"),
+		chromedp.ActionFunc(func(c context.Context) error {
+			return waitRenderSettle(c, 500, 30000)
+		}),
 		chromedp.OuterHTML("html", &html),
 	)
 
@@ -472,7 +481,13 @@ func (e *engine) chromedpRender(target string, timeout time.Duration) (string, i
 	}
 	defer e.browserPool.Release(instance)
 
-	ctx, cancel := context.WithTimeout(instance.ChromeCtx, timeout)
+	// 复用浏览器进程(实例)，但每次渲染创建独立标签页上下文：
+	// 直接复用 instance.ChromeCtx 并逐次 cancel 会破坏 chromedp 目标，
+	// 导致同实例第二次渲染立即 context canceled。
+	tabCtx, tabCancel := chromedp.NewContext(instance.ChromeCtx)
+	defer tabCancel()
+
+	ctx, cancel := context.WithTimeout(tabCtx, timeout)
 	defer cancel()
 
 	var html string
@@ -497,7 +512,7 @@ func (e *engine) chromedpRender(target string, timeout time.Duration) (string, i
 		chromedp.Navigate(target),
 		chromedp.WaitVisible("body"),
 		chromedp.ActionFunc(func(c context.Context) error {
-			return chromedp.Evaluate(smartWaitJS(500, 30000), nil).Do(c)
+			return waitRenderSettle(c, 500, 30000)
 		}),
 		chromedp.OuterHTML("html", &html),
 	)
@@ -671,6 +686,24 @@ func equalFold(s, t string) bool {
 		}
 	}
 	return true
+}
+
+// waitRenderSettle 在 DOM 就绪后真正等待页面异步内容 settle
+// （网络请求 fetch/XHR/WS 结束 + 持续 idleMs 无新请求，或 hardCapMs 硬上限）。
+// 必须设置 AwaitPromise=true：此前 chromedp.Evaluate(..., nil) 不 await 该
+// Promise，导致 smartWait 形同虚设——chromedp 在 body 可见后立即快照，
+// 异步 SPA 内容（定时器/早期 XHR）尚未渲染即被定格，爬虫间歇拿到未渲染内容。
+func waitRenderSettle(c context.Context, idleMs, hardCapMs int) error {
+	p := runtime.Evaluate(smartWaitJS(idleMs, hardCapMs))
+	p.AwaitPromise = true
+	_, exp, err := p.Do(c)
+	if err != nil {
+		return err
+	}
+	if exp != nil {
+		return exp
+	}
+	return nil
 }
 
 // smartWaitJS (P0-8) 返回等待网络空闲的 JS 代码

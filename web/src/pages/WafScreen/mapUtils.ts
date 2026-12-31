@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react'
+import echarts from '../../components/charts/echarts'
+
+let mapsPromise: Promise<void> | null = null
+
+/** 注册世界地图与中国地图（全局只加载一次） */
+export function ensureMapsRegistered(): Promise<void> {
+  if (mapsPromise) return mapsPromise
+  mapsPromise = (async () => {
+    const fetchJson = async (url: string) => {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`failed to load ${url}: ${res.status}`)
+      return res.json()
+    }
+    const [world, china] = await Promise.all([
+      fetchJson('/maps/world.json').catch(() => null),
+      fetchJson('/maps/china.json').catch(() => null),
+    ])
+    if (world) {
+      try {
+        echarts.registerMap('world', world)
+      } catch (e) {
+        console.warn('register world map failed', e)
+      }
+    }
+    if (china) {
+      try {
+        echarts.registerMap('china', china)
+      } catch (e) {
+        console.warn('register china map failed', e)
+      }
+    }
+  })()
+  return mapsPromise
+}
+
+/** 地图数据就绪标记 */
+export function useMapsReady(): { ready: boolean; error: string } {
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let alive = true
+    ensureMapsRegistered()
+      .then(() => {
+        if (alive) setReady(true)
+      })
+      .catch((e) => {
+        if (alive) setError(String(e?.message || e))
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return { ready, error }
+}
+
+// ECharts world.json 名称与后端国家名不一致时的归一化映射
+const WORLD_NAME_ALIAS: Record<string, string> = {
+  'South Korea': 'Korea',
+  'Korea, Republic of': 'Korea',
+  'Republic of Korea': 'Korea',
+  "Korea, Democratic People's Republic of": 'Dem. Rep. Korea',
+  'North Korea': 'Dem. Rep. Korea',
+  'Czech Republic': 'Czech Rep.',
+  'Czechia': 'Czech Rep.',
+  'Congo, Democratic Republic of the': 'Dem. Rep. Congo',
+  'Democratic Republic of the Congo': 'Dem. Rep. Congo',
+  'Bosnia and Herzegovina': 'Bosnia and Herz.',
+  'Dominican Republic': 'Dominican Rep.',
+  'United Republic of Tanzania': 'Tanzania',
+  'Macedonia, the former Yugoslav Republic of': 'Macedonia',
+  'North Macedonia': 'Macedonia',
+  'U.S. Virgin Islands': 'U.S. Virgin Is.',
+  'British Virgin Islands': 'British Virgin Is.',
+  'Central African Republic': 'Central African Rep.',
+  'Equatorial Guinea': 'Eq. Guinea',
+  'South Sudan': 'S. Sudan',
+  'Western Sahara': 'W. Sahara',
+  'Solomon Islands': 'Solomon Is.',
+  'Falkland Islands': 'Falkland Is.',
+  'French Southern and Antarctic Lands': 'Fr. S. Antarctic Lands',
+}
+
+export function normalizeWorldName(name: string, code?: string): string {
+  if (!name) return name
+  if (WORLD_NAME_ALIAS[name]) return WORLD_NAME_ALIAS[name]
+  if (code === 'KR') return 'Korea'
+  if (code === 'KP') return 'Dem. Rep. Korea'
+  if (code === 'CZ') return 'Czech Rep.'
+  if (code === 'CD') return 'Dem. Rep. Congo'
+  if (code === 'BA') return 'Bosnia and Herz.'
+  if (code === 'DO') return 'Dominican Rep.'
+  if (code === 'TZ') return 'Tanzania'
+  if (code === 'MK') return 'Macedonia'
+  return name
+}
+
+/** 将后端国家名转为本地化显示名（地图仍使用英文 key） */
+export function localizeCountry(name: string, code: string | undefined, lang: string): string {
+  const region = (code && code.length === 2 ? code : '').toUpperCase()
+  if (region && region !== 'LOCAL') {
+    try {
+      const dn = new Intl.DisplayNames([lang || 'zh'], { type: 'region' })
+      const localized = dn.of(region)
+      if (localized && localized !== region) {
+        if (lang.startsWith('zh')) {
+          // 统一为中国官方简称
+          const zhFix: Record<string, string> = {
+            CN: '中国',
+            HK: '中国香港',
+            MO: '中国澳门',
+            TW: '中国台湾',
+          }
+          if (zhFix[region]) return zhFix[region]
+        }
+        return localized
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return name
+}
+
+export function formatNumber(v: number | null | undefined): string {
+  const n = Number(v || 0)
+  return n.toLocaleString('en-US')
+}
+
+export function formatSigned(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`
+}
+
+/** 字节数自适应单位 */
+export function formatBytes(bytes: number): { value: string; unit: string } {
+  const b = Math.max(0, Number(bytes || 0))
+  if (b < 1024) return { value: b.toFixed(0), unit: 'B' }
+  if (b < 1024 * 1024) return { value: (b / 1024).toFixed(1), unit: 'KB' }
+  if (b < 1024 * 1024 * 1024) return { value: (b / 1024 / 1024).toFixed(1), unit: 'MB' }
+  return { value: (b / 1024 / 1024 / 1024).toFixed(2), unit: 'GB' }
+}
+
+export function formatRate(bytesPerSec: number): { value: string; unit: string } {
+  const f = formatBytes(bytesPerSec)
+  return { value: f.value, unit: `${f.unit}/s` }
+}
+
+export function formatDurationRate(v: number): string {
+  const n = Number(v || 0)
+  if (Number.isInteger(n)) return String(n)
+  return n.toFixed(1)
+}

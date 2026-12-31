@@ -33,7 +33,9 @@
     "prerender": "レンダリング预热",
     "alertConfig": "アラート設定",
     "ssl": "SSL証明書",
-    "systemSettings": "システム設定"
+    "systemSettings": "システム設定",
+    "wafTrafficScreen": "WAF トラフィック監視",
+    "wafBigScreen": "WAF 状況スクリーン"
   },
   "system": {
     "visitOfficial": "公式サイト"

@@ -284,7 +284,14 @@ func (c *PreheatController) TriggerPreheat(ctx *gin.Context) {
 
 	// 从Redis获取站点的URL列表
 	urls, err := c.redisClient.GetURLs(req.SiteId)
-	if err != nil || len(urls) == 0 {
+	if err != nil {
+		urls = nil
+	}
+	// URL 列表为空时自动发现兜底：配置的 sitemap URL + 静态站本机 sitemap.xml 反向读取
+	if len(urls) == 0 {
+		urls = prerender.DiscoverAndBackfill(siteConfig, c.redisClient, c.cfg.current().Dirs.StaticDir)
+	}
+	if len(urls) == 0 {
 		ctx.JSON(http.StatusOK, gin.H{
 			"code":    200,
 			"message": "No URLs to preheat",

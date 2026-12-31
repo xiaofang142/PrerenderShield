@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Card, Table, Button, Modal, Form, Input, Space, Tag, message, Row, Col, Statistic, Tooltip, Popconfirm, Empty } from 'antd'
+import { Card, Table, Button, Modal, Form, Input, Space, Tag, App, Row, Col, Statistic, Tooltip, Popconfirm, Empty } from 'antd'
 import { 
   PlusOutlined, 
   ReloadOutlined, 
@@ -48,6 +48,7 @@ const transformCertificate = (apiCert: SSLCertificateFromAPI): Certificate => ({
 
 const SSLPage: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const [certificates, setCertificates] = useState<Certificate[]>([])
   const [loading, setLoading] = useState(false)
   const [requestModalVisible, setRequestModalVisible] = useState(false)

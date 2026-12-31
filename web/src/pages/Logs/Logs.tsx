@@ -13,7 +13,6 @@ import {
 import { useTranslation } from 'react-i18next'
 
 const { Option } = Select
-const { TabPane } = Tabs
 const { RangePicker } = DatePicker
 
 const methodColorMap: Record<string, string> = {
@@ -92,31 +91,18 @@ const Logs: React.FC = () => {
 
   const filteredLogs = filterLogs(logs, { ip: filterIP, method: filterMethod, status: filterStatus })
 
-  return (
-    <Spin spinning={loading}>
-      <div>
-        <h1 className="page-title">{t('logs.title')}</h1>
-
-        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-          <Space>
-            <SyncOutlined spin={autoRefresh} />
-            <span>{t('logs.autoRefresh')}</span>
-            <Switch checked={autoRefresh} onChange={setAutoRefresh} size="small" />
-          </Space>
-        </div>
-
-        <Tabs defaultActiveKey="logs">
-          {/* 访问日志 */}
-          <TabPane
-            tab={
-              <Space>
-                <BarChartOutlined />
-                <span>{t('logs.tabAccessLogs')}</span>
-              </Space>
-            }
-            key="logs"
-          >
-            {/* 筛选条件 */}
+  const tabItems = [
+    {
+      key: 'logs',
+      label: (
+        <Space>
+          <BarChartOutlined />
+          <span>{t('logs.tabAccessLogs')}</span>
+        </Space>
+      ),
+      children: (
+        <>
+        {/* 筛选条件 */}
             <Card className="card" style={{ marginBottom: 16 }}>
               <Row gutter={16} align="middle">
                 <Col>
@@ -206,18 +192,19 @@ const Logs: React.FC = () => {
                 size="middle"
               />
             </Card>
-          </TabPane>
-
-          {/* 统计分析 */}
-          <TabPane
-            tab={
-              <Space>
-                <BarChartOutlined />
-                <span>{t('logs.tabStats')}</span>
-              </Space>
-            }
-            key="stats"
-          >
+        </>
+      ),
+    },
+    {
+      key: 'stats',
+      label: (
+        <Space>
+          <BarChartOutlined />
+          <span>{t('logs.tabStats')}</span>
+        </Space>
+      ),
+      children: (
+        <>
             <Row gutter={[16, 16]}>
               {/* 热门IP */}
               <Col span={12}>
@@ -313,8 +300,25 @@ const Logs: React.FC = () => {
                 </Card>
               </Col>
             </Row>
-          </TabPane>
-        </Tabs>
+        </>
+      ),
+    },
+  ]
+
+  return (
+    <Spin spinning={loading}>
+      <div>
+        <h1 className="page-title">{t('logs.title')}</h1>
+
+        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
+          <Space>
+            <SyncOutlined spin={autoRefresh} />
+            <span>{t('logs.autoRefresh')}</span>
+            <Switch checked={autoRefresh} onChange={setAutoRefresh} size="small" />
+          </Space>
+        </div>
+
+        <Tabs defaultActiveKey="logs" items={tabItems} />
       </div>
     </Spin>
   )

@@ -11,6 +11,7 @@ import (
 
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/logging"
+	"prerender-shield/internal/seo"
 	"prerender-shield/internal/utils"
 )
 
@@ -102,6 +103,7 @@ func (c *SitesController) UploadStaticFile(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "Failed to save file"})
 		return
 	}
+	c.clearSiteRenderCache(site)
 	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "File uploaded successfully"})
 }
 
@@ -142,7 +144,25 @@ func (c *SitesController) ExtractFile(ctx *gin.Context) {
 	}
 
 	c.indexExtractedFiles(site, destDir)
+	c.clearSiteRenderCache(site)
+	c.regenerateSiteSitemap(site)
 	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "File extracted successfully"})
+}
+
+// regenerateSiteSitemap 静态内容变更后即时重生成该站点的 sitemap.xml，
+// 保持"URL 集合/sitemap/预热来源"三者同步（否则预热反向读取的是陈旧 sitemap）
+func (c *SitesController) regenerateSiteSitemap(site *config.SiteConfig) {
+	if site.Mode != "static" || c.configManager == nil {
+		return
+	}
+	cfg := c.cfg.current()
+	if cfg == nil {
+		return
+	}
+	results := seo.GenerateForAllSites(cfg.Dirs.StaticDir, []config.SiteConfig{*site}, cfg.SEO.Sitemap)
+	if len(results) > 0 && results[0].URLCount > 0 {
+		logging.DefaultLogger.Info("sitemap regenerated after static change: site=%s urls=%d", site.ID, results[0].URLCount)
+	}
 }
 
 // DeleteStaticFile 删除静态资源文件
@@ -172,6 +192,7 @@ func (c *SitesController) DeleteStaticFile(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "Failed to delete file"})
 		return
 	}
+	c.clearSiteRenderCache(site)
 	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "File deleted successfully"})
 }
 
@@ -216,7 +237,18 @@ func (c *SitesController) BatchDeleteStaticFiles(ctx *gin.Context) {
 		ctx.JSON(http.StatusPartialContent, gin.H{"code": 206, "message": "Some files failed", "data": gin.H{"deleted": deletedCount, "failed": failedPaths}})
 		return
 	}
+	c.clearSiteRenderCache(site)
 	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "Files deleted successfully", "data": gin.H{"deleted": deletedCount}})
+}
+
+// clearSiteRenderCache 在站点静态内容变更后失效其爬虫渲染缓存，避免爬虫命中陈旧旧值。
+func (c *SitesController) clearSiteRenderCache(site *config.SiteConfig) {
+	if c.redisClient == nil || site == nil {
+		return
+	}
+	if err := c.redisClient.ClearSiteCache(site.ID); err != nil {
+		logging.DefaultLogger.Warn("Failed to clear render cache for site %s after static change: %v", site.ID, err)
+	}
 }
 
 // resolveSite 查找站点，复用代码

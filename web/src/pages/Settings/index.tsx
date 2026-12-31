@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Form, InputNumber, Button, Space, message, Row, Col, Divider, Tabs, Tag, Statistic, Popconfirm, Table, Modal, Typography, List } from 'antd'
+import { Card, Form, InputNumber, Button, Space, App, Row, Col, Divider, Tabs, Tag, Statistic, Popconfirm, Table, Modal, Typography, List } from 'antd'
 import {
   SaveOutlined,
   ReloadOutlined,
@@ -19,6 +19,7 @@ const BLOCKED_CONFIG_KEYS = ['jwt_secret', 'redis_url', 'admin_password']
 
 const SettingsPage: React.FC = () => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)

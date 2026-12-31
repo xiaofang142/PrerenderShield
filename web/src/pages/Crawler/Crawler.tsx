@@ -10,7 +10,6 @@ import dayjs from 'dayjs'
 import type { EChartsOption } from 'echarts'
 
 const { Option } = Select
-const { TabPane } = Tabs
 
 const Crawler: React.FC = () => {
   const { t } = useTranslation()
@@ -289,7 +288,7 @@ const Crawler: React.FC = () => {
   }, [selectedSite, page, pageSize, granularity])
 
   return (
-    <Spin spinning={loading} tip={t('common.loading')}>
+    <Spin spinning={loading}>
       <div>
         <h1 className="page-title">{t('crawlerPage.title')}</h1>
 
@@ -376,56 +375,68 @@ const Crawler: React.FC = () => {
         </Row>
 
         {/* 标签页 */}
-        <Tabs defaultActiveKey="chart">
-          {/* 图表标签页 */}
-          <TabPane tab={t('crawlerPage.tabTrend')} key="chart">
-            <Card className="card">
-              <div style={{ height: 400 }}>
-                <BaseChart option={chartOption} />
-              </div>
-            </Card>
-          </TabPane>
-
-          {/* 日志列表标签页 */}
-          <TabPane tab={t('crawlerPage.tabLogs')} key="logs">
-            <Card className="card">
-              <Table
-                columns={logColumns}
-                dataSource={logs}
-                rowKey="id"
-                pagination={{
-                  current: page,
-                  pageSize: pageSize,
-                  total: totalLogs,
-                  onChange: handlePageChange,
-                  showSizeChanger: true,
-                  showTotal: (total) => t('crawlerPage.totalRecords', { total })
-                }}
-                size="middle"
-              />
-            </Card>
-          </TabPane>
-          <TabPane tab={t('crawlerPage.urlStats.tab')} key="urlstats">
-            <Card
-              className="card"
-              title={t('crawlerPage.urlStats.title')}
-              extra={
-                <Button type="text" icon={<ReloadOutlined />} onClick={fetchUrlStats}>
-                  {t('crawlerPage.urlStats.refresh')}
-                </Button>
-              }
-            >
-              <Table
-                columns={urlStatColumns}
-                dataSource={urlStats}
-                rowKey="route"
-                pagination={false}
-                size="middle"
-                locale={{ emptyText: t('crawlerPage.urlStats.empty') }}
-              />
-            </Card>
-          </TabPane>
-        </Tabs>
+        <Tabs
+          defaultActiveKey="chart"
+          items={[
+            {
+              key: 'chart',
+              label: t('crawlerPage.tabTrend'),
+              children: (
+                <Card className="card">
+                  <div style={{ height: 400 }}>
+                    <BaseChart option={chartOption} />
+                  </div>
+                </Card>
+              ),
+            },
+            {
+              key: 'logs',
+              label: t('crawlerPage.tabLogs'),
+              children: (
+                <Card className="card">
+                  <Table
+                    columns={logColumns}
+                    dataSource={logs}
+                    rowKey="id"
+                    pagination={{
+                      current: page,
+                      pageSize: pageSize,
+                      total: totalLogs,
+                      onChange: handlePageChange,
+                      showSizeChanger: true,
+                      showTotal: (total) => t('crawlerPage.totalRecords', { total })
+                    }}
+                    size="middle"
+                  />
+                </Card>
+              ),
+            },
+            {
+              key: 'urlstats',
+              label: t('crawlerPage.urlStats.tab'),
+              children: (
+                <Card
+                  className="card"
+                  title={t('crawlerPage.urlStats.title')}
+                  extra={
+                    <Button type="text" icon={<ReloadOutlined />} onClick={fetchUrlStats}>
+                      {t('crawlerPage.urlStats.refresh')}
+                    </Button>
+                  }
+                >
+                  <Table
+                    columns={urlStatColumns}
+                    dataSource={urlStats}
+                    rowKey="route"
+                    pagination={false}
+                    size="middle"
+                    locale={{ emptyText: t('crawlerPage.urlStats.empty') }}
+                  />
+                </Card>
+              ),
+            },
+          ]}
+        />
       </div>
     </Spin>
   )
