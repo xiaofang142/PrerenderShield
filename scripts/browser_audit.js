@@ -7,7 +7,7 @@ const CONSOLE = process.argv[3] || 'http://127.0.0.1:19597';
 
 const siteRoutes = [
   '/', '/features', '/pain-points', '/tech-principle',
-  '/competitor-comparison', '/pricing', '/installation', '/tech-doc',
+  '/competitor-comparison', '/open-source', '/installation', '/tech-doc',
   '/article/spa-seo', '/article/prerender-tech', '/article/security-threats',
   '/article/waf-firewall', '/article/crawler-identification', '/article/smart-routing',
   '/article/rendering-warming', '/article/headless-chromium', '/article/redis-cache',

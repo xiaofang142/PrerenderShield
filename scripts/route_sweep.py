@@ -27,7 +27,7 @@ with urllib.request.urlopen(req, timeout=10) as r:
     TOKEN = json.loads(r.read())["data"]["token"]
 
 # 建临时站点供给 /:id 路径
-_, raw = call("POST", "/sites", {"id": "sweep-tmp", "name": "Sweep", "port": 29903, "mode": "static", "domains": ["sweep.local"]}, expect=(200, 400, 402))
+_, raw = call("POST", "/sites", {"id": "sweep-tmp", "name": "Sweep", "port": 29903, "mode": "static", "domains": ["sweep.local"]}, expect=(200, 400))
 SITE = None
 try:
     d = json.loads(raw)
@@ -37,7 +37,7 @@ if not SITE:
     _, raw = call("GET", "/sites")
     try:
         data = json.loads(raw)["data"]
-        # 优先复用 Sweep；否则复用任意现有站点（授权位被占时创建必 402）
+        # 优先复用 Sweep；否则复用任意现有站点
         SITE = next((s["id"] for s in data if s.get("name") == "Sweep"), data[0]["id"] if data else None)
     except Exception as e:
         print("FALLBACK_ERR:", e, "| raw:", raw[:150])

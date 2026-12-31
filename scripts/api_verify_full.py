@@ -152,15 +152,15 @@ def main():
     TOKEN = saved
 
     # ── 写操作(幂等或自清理) ──
-    # 建站: 成功(200)或免费版超限(402)均视为接口行为正确
+    # 建站: 全面开源不限站点，创建成功(200/201)才视为接口行为正确
     ok_add = call("POST", "/sites",
                   {"id": "api-test-site", "name": "API Test", "port": 29999,
                    "mode": "proxy", "domains": ["apitest.local"],
                    "proxy": {"backend_url": "http://127.0.0.1:1"}},
                   expect_code=None)
     idx = next(i for i, r in enumerate(RESULTS) if r[1] == "POST" and r[2] == "/sites")
-    hc402 = RESULTS[idx][3] in (200, 201, 402)
-    RESULTS[idx] = (hc402,) + RESULTS[idx][1:]
+    hc_ok = RESULTS[idx][3] in (200, 201)
+    RESULTS[idx] = (hc_ok,) + RESULTS[idx][1:]
 
     # 若建站成功则测试站点级端点后删除
     req = urllib.request.Request(f"{BASE}/sites")
