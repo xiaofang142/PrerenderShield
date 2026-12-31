@@ -8,8 +8,8 @@ export default defineConfig({
   resolve: {
     alias: {
       // 共享包直连源码，免构建链
-      '@prerender/utils': path.resolve(__dirname, '../../packages/utils/src/main.ts'),
-      '@prerender/design-tokens': path.resolve(__dirname, '../../packages/design-tokens/src/main.ts'),
+      '@prerender/utils': path.resolve(__dirname, '../packages/utils/src/main.ts'),
+      '@prerender/design-tokens': path.resolve(__dirname, '../packages/design-tokens/src/main.ts'),
     },
   },
   build: {

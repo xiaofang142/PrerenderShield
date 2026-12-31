@@ -17,8 +17,8 @@
     /* 共享包路径映射（与 vite.config.ts alias 保持一致） */
     "baseUrl": ".",
     "paths": {
-      "@prerender/utils": ["../../packages/utils/src/main.ts"],
-      "@prerender/design-tokens": ["../../packages/design-tokens/src/main.ts"],
+      "@prerender/utils": ["../packages/utils/src/main.ts"],
+      "@prerender/design-tokens": ["../packages/design-tokens/src/main.ts"],
       "react": ["./node_modules/@types/react"],
       "react-dom": ["./node_modules/@types/react-dom"],
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"]
@@ -30,6 +30,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "../../packages/utils/src/index.ts", "../../packages/design-tokens/src/index.ts"],
+  "include": ["src", "../packages/utils/src/index.ts", "../packages/design-tokens/src/index.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

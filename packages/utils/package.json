@@ -1,0 +1,14 @@
+{
+  "name": "@prerender/utils",
+  "version": "1.0.0",
+  "description": "Shared utilities for Prerender Shield",
+  "type": "module",
+  "main": "src/main.ts",
+  "types": "src/main.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0"
+  }
+}
