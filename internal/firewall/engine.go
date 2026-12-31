@@ -1059,6 +1059,8 @@ func (e *Engine) calculateBodyHash(req *http.Request) string {
 			// 非 multipart 请求会返回错误，这是正常的
 			_ = err
 		}
+		// JSON 请求体展平进入 req.Form，使检测器能扫描 JSON API 的 body
+		attachJSONBodyToForm(req, body)
 	}
 
 	if len(body) == 0 {
@@ -1117,4 +1119,49 @@ func (e *Engine) clearCache() {
 	if len(keys) > 0 {
 		e.redisClient.Del(e.redisClient.Context(), keys...)
 	}
+}
+
+// RegisterCoreDetector 注册外部/插件检测器（WAF-09 插件扩展点）。
+// 线程安全：可在运行期重复调用；同名检测器会被替换，配合配置重载实现热更新。
+// 检测器需实现 CoreDetector（Name + Detect）；返回的 Threat 会与内置检测器结果合并判定。
+func (e *Engine) RegisterCoreDetector(detector CoreDetector) {
+	if detector == nil {
+		return
+	}
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	for i, existing := range e.coreDetectors {
+		if existing.Name() == detector.Name() {
+			e.coreDetectors[i] = detector
+			return
+		}
+	}
+	e.coreDetectors = append(e.coreDetectors, detector)
+}
+
+// UnregisterCoreDetector 移除已注册的插件检测器（按名称）
+func (e *Engine) UnregisterCoreDetector(name string) {
+	if name == "" {
+		return
+	}
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	kept := e.coreDetectors[:0]
+	for _, existing := range e.coreDetectors {
+		if existing.Name() != name {
+			kept = append(kept, existing)
+		}
+	}
+	e.coreDetectors = kept
+}
+
+// ListCoreDetectors 返回当前已注册的核心/插件检测器名称（诊断用）
+func (e *Engine) ListCoreDetectors() []string {
+	e.mutex.RLock()
+	defer e.mutex.RUnlock()
+	names := make([]string, 0, len(e.coreDetectors))
+	for _, d := range e.coreDetectors {
+		names = append(names, d.Name())
+	}
+	return names
 }

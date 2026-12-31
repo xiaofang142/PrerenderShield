@@ -1,0 +1,33 @@
+{
+  "apiAudit": {
+    "title": "API 자산 및 감사",
+    "subtitle": "접근 로그에서 API 엔드포인트 목록·이상·민감 데이터 탐지를 집계",
+    "selectSite": "사이트 선택",
+    "summary": {
+      "requests": "요청 수",
+      "endpoints": "API 엔드포인트",
+      "blocked": "차단",
+      "sensitive": "민감 탐지",
+      "errorRate": "오류율"
+    },
+    "endpoints": "엔드포인트 목록",
+    "trend": "최근 24시간",
+    "trendHour": "시간",
+    "trendTotal": "요청",
+    "trendBlocked": "차단",
+    "trendErrors": "오류",
+    "trendSensitive": "민감",
+    "endpoint": "엔드포인트",
+    "methods": "메서드",
+    "requests": "요청",
+    "blocked": "차단",
+    "errors4xx": "4xx",
+    "errors5xx": "5xx",
+    "sensitiveHits": "민감",
+    "errorRate": "오류율",
+    "lastSeen": "마지막 발생",
+    "empty": "접근 로그가 없습니다",
+    "refresh": "새로고침",
+    "loadFailed": "API 감사 데이터를 불러오지 못했습니다"
+  }
+}

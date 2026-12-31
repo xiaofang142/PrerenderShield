@@ -35,7 +35,8 @@
     "ssl": "SSL 인증서",
     "systemSettings": "시스템 설정",
     "wafTrafficScreen": "WAF 트래픽 모니터링",
-    "wafBigScreen": "WAF 상황 대시보드"
+    "wafBigScreen": "WAF 상황 대시보드",
+    "apiAudit": "API 감사"
   },
   "system": {
     "visitOfficial": "공식 사이트"

@@ -1,0 +1,33 @@
+{
+  "apiAudit": {
+    "title": "API Assets & Audit",
+    "subtitle": "Aggregate API endpoint inventory, anomalies and sensitive-data hits from access logs",
+    "selectSite": "Select site",
+    "summary": {
+      "requests": "Requests",
+      "endpoints": "API endpoints",
+      "blocked": "Blocked",
+      "sensitive": "Sensitive hits",
+      "errorRate": "Error rate"
+    },
+    "endpoints": "Endpoint inventory",
+    "trend": "Last 24 hours",
+    "trendHour": "Time",
+    "trendTotal": "Requests",
+    "trendBlocked": "Blocked",
+    "trendErrors": "Errors",
+    "trendSensitive": "Sensitive",
+    "endpoint": "Endpoint",
+    "methods": "Methods",
+    "requests": "Requests",
+    "blocked": "Blocked",
+    "errors4xx": "4xx",
+    "errors5xx": "5xx",
+    "sensitiveHits": "Sensitive",
+    "errorRate": "Error rate",
+    "lastSeen": "Last seen",
+    "empty": "No access logs yet",
+    "refresh": "Refresh",
+    "loadFailed": "Failed to load API audit data"
+  }
+}

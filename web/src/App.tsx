@@ -36,6 +36,7 @@ const SSLPage = lazy(() => import('./pages/SSL'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const WafTrafficScreen = lazy(() => import('./pages/WafScreen/WafTrafficScreen'))
 const WafBigScreen = lazy(() => import('./pages/WafScreen/WafBigScreen'))
+const ApiAudit = lazy(() => import('./pages/Firewall/ApiAudit'))
 
 // Import layout
 import MainLayout from './components/layouts/MainLayout'
@@ -118,6 +119,7 @@ function App() {
                 <Route path="/sites/:id/waf" element={<WAFSettings />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/firewall" element={<Firewall />} />
+                <Route path="/firewall/api-audit" element={<ApiAudit />} />
                 <Route path="/firewall/rules" element={<FirewallRules />} />
                 <Route path="/waf/screen/traffic" element={<WafTrafficScreen />} />
                 <Route path="/prerender" element={<Prerender />} />

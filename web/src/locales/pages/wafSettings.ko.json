@@ -36,6 +36,26 @@
     "actionRedirect": "리다이렉트",
     "redirectUrlLabel": "리다이렉트 URL",
     "redirectUrlHelp": "동작이 리다이렉트일 때 이동할 대상",
-    "redirectUrlPlaceholder": "https://example.com/blocked"
+    "redirectUrlPlaceholder": "https://example.com/blocked",
+    "punishSection": "IP 처벌 정책",
+    "punishEnabled": "자동 처벌 사용",
+    "punishEnabledHelp": "윈도 내 여러 번 탐지되면 자동 차단합니다",
+    "punishThreshold": "탐지 임계값",
+    "punishWindow": "집계 윈도(초)",
+    "punishBan": "임시 차단(초)",
+    "punishPermanent": "영구 차단",
+    "punishPermanentHelp": "임계값 도달 시 영구 차단합니다",
+    "punishList": "활성 차단 목록",
+    "punishIP": "IP 주소",
+    "punishRemaining": "남은 시간",
+    "punishReason": "사유",
+    "punishUnban": "해제",
+    "punishUnbanned": "해제됨",
+    "punishManualIP": "IP 수동 차단",
+    "punishManualPlaceholder": "차단할 IP(IPv6 지원)",
+    "punishManualAdd": "차단",
+    "punishPermanentTag": "영구",
+    "punishEmpty": "활성 차단 없음",
+    "punishAdded": "차단됨"
   }
 }

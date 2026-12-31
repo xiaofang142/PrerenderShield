@@ -36,6 +36,26 @@
     "actionRedirect": "リダイレクト",
     "redirectUrlLabel": "リダイレクト URL",
     "redirectUrlHelp": "アクションがリダイレクトの場合の遷移先",
-    "redirectUrlPlaceholder": "https://example.com/blocked"
+    "redirectUrlPlaceholder": "https://example.com/blocked",
+    "punishSection": "IP ペナルティポリシー",
+    "punishEnabled": "自動ペナルティを有効化",
+    "punishEnabledHelp": "ウィンドウ内で複数回検出されると自動的にブロックします",
+    "punishThreshold": "検出回数しきい値",
+    "punishWindow": "計測ウィンドウ（秒）",
+    "punishBan": "一時ブロック（秒）",
+    "punishPermanent": "永久ブロック",
+    "punishPermanentHelp": "しきい値到達時に永久ブロックします",
+    "punishList": "有効なブロック",
+    "punishIP": "IP アドレス",
+    "punishRemaining": "残り時間",
+    "punishReason": "理由",
+    "punishUnban": "解除",
+    "punishUnbanned": "解除しました",
+    "punishManualIP": "IP を手動ブロック",
+    "punishManualPlaceholder": "ブロックする IP（IPv6 対応）",
+    "punishManualAdd": "ブロック",
+    "punishPermanentTag": "永久",
+    "punishEmpty": "有効なブロックはありません",
+    "punishAdded": "ブロックしました"
   }
 }

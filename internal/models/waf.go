@@ -6,20 +6,26 @@ import (
 
 // WafConfig represents the firewall configuration for a site
 type WafConfig struct {
-	ID              string    `json:"id"`
-	SiteID          string    `json:"site_id"`
-	RateLimitCount  int       `json:"rate_limit_count"`
-	RateLimitWindow int       `json:"rate_limit_window"` // in minutes
-	CustomBlockPage string    `json:"custom_block_page"`
-	Enabled         bool      `json:"enabled"`
+	ID              string `json:"id"`
+	SiteID          string `json:"site_id"`
+	RateLimitCount  int    `json:"rate_limit_count"`
+	RateLimitWindow int    `json:"rate_limit_window"` // in minutes
+	CustomBlockPage string `json:"custom_block_page"`
+	Enabled         bool   `json:"enabled"`
 	// Mode 运行模式：block（默认，阻断）/ observe（观察，仅记录不拦截）
 	Mode string `json:"mode,omitempty"`
 	// Action 命中动作：block（默认）/ log / challenge / redirect；Mode=observe 时强制为 log
 	Action string `json:"action,omitempty"`
 	// RedirectURL 动作=redirect 时的跳转目标
 	RedirectURL string `json:"redirect_url,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	// IP 处罚策略（WAF-05）：窗口内多次命中自动限时/永久封禁
+	PunishEnabled    bool      `json:"punish_enabled,omitempty"`
+	PunishThreshold  int       `json:"punish_threshold,omitempty"`
+	PunishWindowSec  int       `json:"punish_window_sec,omitempty"`
+	PunishBanSeconds int       `json:"punish_ban_seconds,omitempty"`
+	PunishPermanent  bool      `json:"punish_permanent,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 
 	// Relations
 	BlockedCountries []BlockedCountry `json:"blocked_countries,omitempty"`

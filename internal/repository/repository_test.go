@@ -247,6 +247,7 @@ type mockWafRedisClientNoResult struct {
 func (m *mockWafRedisClientNoResult) Err() error {
 	return m.err
 }
+
 // TestWafRepository 测试 WafRepository
 func TestWafRepository_Interface(t *testing.T) {
 	mockClient := newMockWafRedisClient()

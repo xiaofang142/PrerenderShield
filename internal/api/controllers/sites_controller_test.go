@@ -112,12 +112,12 @@ func (m *MockSiteHandler) CreateSiteHandler(site config.SiteConfig, crawlerLogMg
 
 // MockRedisClient implements RedisClientInterface
 type MockRedisClient struct {
-	setSiteStatsFunc    func(siteID string, stats map[string]interface{}) error
-	getSiteStatsFunc    func(key string) (map[string]string, error)
-	deleteSiteDataFunc  func(siteID string) error
-	clearSiteCacheFunc  func(siteID string) error
-	addURLFunc          func(siteID, url string) error
-	storedStats         map[string]map[string]interface{}
+	setSiteStatsFunc   func(siteID string, stats map[string]interface{}) error
+	getSiteStatsFunc   func(key string) (map[string]string, error)
+	deleteSiteDataFunc func(siteID string) error
+	clearSiteCacheFunc func(siteID string) error
+	addURLFunc         func(siteID, url string) error
+	storedStats        map[string]map[string]interface{}
 }
 
 func (m *MockRedisClient) SetSiteStats(siteID string, stats map[string]interface{}) error {

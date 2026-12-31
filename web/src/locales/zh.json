@@ -35,7 +35,8 @@
     "ssl": "SSL 证书",
     "systemSettings": "系统设置",
     "wafTrafficScreen": "WAF 流量监控",
-    "wafBigScreen": "WAF 态势大屏"
+    "wafBigScreen": "WAF 态势大屏",
+    "apiAudit": "API 审计"
   },
   "system": {
     "visitOfficial": "访问官网"

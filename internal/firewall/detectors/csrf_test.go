@@ -65,6 +65,7 @@ func TestCSRFDetector_Detect_POSTMissingToken(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/update", nil)
+	req.Header.Set("Cookie", "session=abc123") // 浏览器会话上下文：必须校验 CSRF token
 	threats, err := detector.Detect(req)
 
 	assert.NoError(t, err)
@@ -79,6 +80,7 @@ func TestCSRFDetector_Detect_PUTMissingToken(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodPut, "/api/update", nil)
+	req.Header.Set("Cookie", "session=abc123") // 浏览器会话上下文：必须校验 CSRF token
 	threats, err := detector.Detect(req)
 
 	assert.NoError(t, err)
@@ -91,6 +93,7 @@ func TestCSRFDetector_Detect_DELETEMissingToken(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/delete/1", nil)
+	req.Header.Set("Cookie", "session=abc123") // 浏览器会话上下文：必须校验 CSRF token
 	threats, err := detector.Detect(req)
 
 	assert.NoError(t, err)
@@ -103,6 +106,7 @@ func TestCSRFDetector_Detect_PATCHMissingToken(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodPatch, "/api/update/1", nil)
+	req.Header.Set("Cookie", "session=abc123") // 浏览器会话上下文：必须校验 CSRF token
 	threats, err := detector.Detect(req)
 
 	assert.NoError(t, err)
@@ -285,6 +289,7 @@ func TestCSRFDetector_Detect_MissingTokenAndOriginMismatch(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/update", nil)
+	req.Header.Set("Cookie", "session=abc123")
 	req.Header.Set("Origin", "http://evil.com")
 	req.Header.Set("Host", "example.com")
 	threats, err := detector.Detect(req)
@@ -316,6 +321,7 @@ func TestCSRFDetector_ThreatDetails_MissingToken(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/update", nil)
+	req.Header.Set("Cookie", "session=abc123")
 	threats, err := detector.Detect(req)
 
 	assert.NoError(t, err)
@@ -366,6 +372,7 @@ func TestCSRFDetector_Detect_EmptyToken(t *testing.T) {
 	detector := NewCSRFDetector(&EmptyRuleManager{})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/update", nil)
+	req.Header.Set("Cookie", "session=abc123")
 	req.Header.Set("X-CSRF-Token", "")
 	threats, err := detector.Detect(req)
 
@@ -391,4 +398,32 @@ func TestCSRFDetector_Detect_OriginWithCredentials(t *testing.T) {
 	// 所以会检测到 Origin 不匹配
 	assert.NotEmpty(t, threats)
 	assert.Contains(t, threats[0].SubType, "Invalid Origin Header")
+}
+
+// 无状态 JSON API（无 Cookie、无 Origin、无 Authorization）不应被要求 CSRF token
+func TestCSRFDetector_Detect_StatelessJSONAPI_NoFP(t *testing.T) {
+	detector := NewCSRFDetector(&EmptyRuleManager{})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/comments", nil)
+	req.Header.Set("Content-Type", "application/json")
+	threats, err := detector.Detect(req)
+	assert.NoError(t, err)
+	assert.Empty(t, threats, "stateless JSON POST must not be flagged as CSRF")
+
+	req2 := httptest.NewRequest(http.MethodDelete, "/api/v1/cart/1", nil)
+	req2.Header.Set("Authorization", "Bearer token")
+	threats2, err := detector.Detect(req2)
+	assert.NoError(t, err)
+	assert.Empty(t, threats2)
+}
+
+// 表单提交 + Origin 但无 Cookie：浏览器上下文，缺 token 仍应告警
+func TestCSRFDetector_Detect_FormWithOrigin(t *testing.T) {
+	detector := NewCSRFDetector(&EmptyRuleManager{})
+	req := httptest.NewRequest(http.MethodPost, "/submit", nil)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://example.com")
+	threats, err := detector.Detect(req)
+	assert.NoError(t, err)
+	assert.NotEmpty(t, threats)
+	assert.Contains(t, threats[0].SubType, "Missing CSRF Token")
 }

@@ -4,8 +4,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"time"
 	"testing"
+	"time"
 )
 
 func TestParseIPRangeFile(t *testing.T) {
@@ -147,4 +147,3 @@ func mustCIDR(t *testing.T, cidr string) *net.IPNet {
 }
 
 func nowEarlier(d time.Duration) time.Time { return time.Now().Add(-d) }
-

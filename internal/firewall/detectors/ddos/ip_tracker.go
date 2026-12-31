@@ -352,6 +352,12 @@ func getIPPrefix(ip string) string {
 		if len(parts) >= 3 {
 			return parts[0] + "." + parts[1] + "." + parts[2] + ".0/24"
 		}
+		return ip
+	}
+
+	// 对于 IPv6，按 /64 聚合（IPv6 最小站点分配单元），避免同一 /64 内轮换地址绕过网段统计
+	if mask := parsedIP.Mask(net.CIDRMask(64, 128)); mask != nil {
+		return mask.String() + "/64"
 	}
 
 	return ip

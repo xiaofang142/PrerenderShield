@@ -35,7 +35,8 @@
     "ssl": "SSL Certificates",
     "systemSettings": "System Settings",
     "wafTrafficScreen": "WAF Traffic Monitor",
-    "wafBigScreen": "WAF Situation Screen"
+    "wafBigScreen": "WAF Situation Screen",
+    "apiAudit": "API Audit"
   },
   "system": {
     "visitOfficial": "Visit Official Website"

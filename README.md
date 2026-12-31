@@ -98,6 +98,11 @@ curl -fsSL https://prerender.websitetool.cn/install.sh | bash
 #### 高级安全特性
 - **运行模式**：`block` 阻断 / `observe` 观察（仅记录不拦截），WAF Settings 一键切换
 - **命中动作可配**：`block`（403）/ `log`（放行）/ `challenge`（轻量 JS 工作量证明挑战）/ `redirect`
+- **IP 处罚模型**：窗口内多次命中自动限时封禁或永久封禁，到期自动解封；控制台可手动封禁/解封（`/api/v1/firewall/punishments`）
+- **API 审计**：从访问日志聚合 API 端点清单、4xx/5xx/拦截/敏感数据命中统计与近 24h 趋势（`/api/v1/firewall/api-audit`）
+- **插件扩展点**：`Engine.RegisterCoreDetector` 注册自定义检测器，支持同名热替换（见 [插件扩展指南](docs/features/plugin-guide.md)）
+- **请求体全覆盖**：JSON 请求体展平进入检测链 + 分号感知查询扫描（修复 `id=1;WAITFOR DELAY...` 与 JSON body 绕过）
+- **IPv6 全链路**：黑/白名单、限流、GeoIP、DDoS 追踪均支持 IPv6（DDoS 网段按 /64 聚合）
 - **实时威胁检测**：毫秒级响应，自动拦截恶意请求
 - **自定义规则引擎**：支持基于正则表达式的自定义防护规则
 - **详细审计日志**：完整记录所有安全事件，支持溯源分析
@@ -125,9 +130,33 @@ curl -fsSL https://prerender.websitetool.cn/install.sh | bash
 ### 🔍 **SEO / AEO 引擎**
 
 #### 收录与结构化数据
-- **Meta 标签审计**：标题 / 描述 / 关键词分析，自动生成 OpenGraph、Twitter Card
-- **JSON-LD 结构化数据**：Article、Product、Organization、LocalBusiness、FAQPage、BreadcrumbList 6 类，支持页面类型自动检测与字段校验
-- **sitemap / robots.txt 自动生成**：站点级生成与托管（`/api/v1/seo/*`）
+- **Meta 标签审计**：标题 / 描述 / 关键词分析，自动生成 OpenGraph、Twitter Card（`internal/seo/meta_tags.go`）
+- **JSON-LD 结构化数据**：Article、Product、Organization、LocalBusiness、FAQPage、BreadcrumbList 6 类，支持页面类型自动检测与字段校验（`internal/seo/structured_data.go`）
+- **sitemap / robots.txt 自动生成**：站点级生成与托管（`internal/seo/{sitemap,robots,site_sitemap,site_robots}.go`，`/api/v1/seo/*`）
+
+#### SEO 引擎模块清单（9 个源文件）
+
+| 模块 | 文件 | 能力 | 可验证方式 |
+|------|------|------|-----------|
+| Meta 分析 | `seo/meta_tags.go` | 标题/描述/关键词审计，OG/Twitter Card | `go test ./internal/seo/ -run Meta` |
+| 结构化数据 | `seo/structured_data.go` | 6 类 JSON-LD 生成/校验/页面类型检测 | `go test ./internal/seo/ -run StructuredData` |
+| AEO | `seo/aeo.go` | 8 种 AI 爬虫识别与内容供给 | `go test ./internal/seo/ -run AEO` |
+| LLM 优化 | `seo/llm_optimizer.go` | OpenAI / 智谱 / DeepSeek / Ollama 文案优化 | `docs/features/seo-llm-guide.md` |
+| sitemap | `seo/sitemap.go` + `seo/site_sitemap.go` | 站点 sitemap 生成 | `GET /api/v1/seo/sitemap` |
+| robots | `seo/robots.go` + `seo/site_robots.go` | 站点 robots 生成 | `GET /api/v1/seo/robots` |
+| 配置接口 | `/api/v1/seo/config` | SEO 开关与生成参数 | `PUT /api/v1/seo/config` |
+
+输出示例（`GET /api/v1/seo/sitemap` 生成的 JSON-LD 片段）：
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Example Article",
+  "datePublished": "2026-12-31",
+  "author": { "@type": "Organization", "name": "Example" }
+}
+```
 
 #### AI 引擎优化（AEO）与推送
 - **8 种 AI 爬虫识别**：GPTBot、ClaudeBot、PerplexityBot、Google-Extended、Cohere-AI、FacebookBot、Applebot、Bytespider
@@ -666,7 +695,7 @@ npm run dev
 **Prerender Shield** - 让前后端分离网站既安全又 SEO 友好！
 
 **最后更新**：2026年12月31日  
-**版本**：v3.1.0  
+**版本**：v3.2.0  
 **许可证**：MIT License  
 **项目状态**：生产就绪，欢迎试用和贡献
 
@@ -732,7 +761,12 @@ npm run dev
 | [API 清单](docs/API.md) | 全部 REST 端点、认证方式与错误码约定 |
 | [架构图](docs/ARCHITECTURE_DIAGRAMS.md) | 18 张 Mermaid 架构图覆盖全部功能模块 |
 | [架构清单](docs/architecture-inventory.md) | 完整模块架构、依赖关系、分层全景 |
-| [功能清单](docs/feature-inventory.md) | 功能实现状态、代码位置与覆盖（含 v3.1.0 WAF 运行模式/动作） |
+| [功能清单](docs/feature-inventory.md) | 功能实现状态、代码位置与覆盖（含 v3.2.0 WAF 处罚/API 审计/插件/语义 PoC） |
+| [插件扩展指南](docs/features/plugin-guide.md) | CoreDetector 插件接口、注册/热替换 API、示例插件 |
+| [IP 处罚与 API 审计](docs/features/ip-punishment-and-api-audit.md) | 限时/永久封禁策略、处罚管理 API、API 资产聚合与趋势 |
+| [语义分析 PoC](docs/SEMANTICS_POC.md) | SQL/命令注入 token 序列语义分析设计、启用方式与局限 |
+| [WAF 检测基准](docs/benchmarks/waf-benchmark.md) | 可复现自测：23 攻击 + 24 良性样本的检出率/误报率/延迟 |
+| [四方口径一致性矩阵](docs/consistency-matrix.md) | README / 官网 / CHANGELOG / 代码 的能力表述对照 |
 | [业务流](docs/business-flow.md) | 六大核心业务流程、配置流、权限模型 |
 | [技术问答](docs/TECHNICAL_QA.md) | 高频技术问题解答 |
 | [CHANGELOG](CHANGELOG.md) | 版本历史与变更记录 |

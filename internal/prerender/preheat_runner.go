@@ -182,12 +182,14 @@ func (e *engine) executePreheatTask(taskID string) {
 				if len(urls) > 0 {
 					task["progress"] = int(float64(processed) / float64(len(urls)) * 100)
 				}
-				snapshot := completed
-				snapshotFailed := failed
+				// 深拷贝任务快照后再落库：JSON 序列化不能在锁外直接读取共享 map，
+				// 否则其它 URL 的 goroutine 并发写入 task 会触发 data race。
+				snapshot := make(map[string]interface{}, len(task))
+				for k, v := range task {
+					snapshot[k] = v
+				}
 				mu.Unlock()
-				_ = snapshot
-				_ = snapshotFailed
-				e.redisClient.SaveJSON(fmt.Sprintf("task:preheat:%s", taskID), task, 24*time.Hour)
+				e.redisClient.SaveJSON(fmt.Sprintf("task:preheat:%s", taskID), snapshot, 24*time.Hour)
 			}
 		}(url)
 	}

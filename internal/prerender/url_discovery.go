@@ -7,7 +7,7 @@ import (
 
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/logging"
-	)
+)
 
 // discoverURLCap 单次 URL 发现上限（对标 prerender.io Recache API 1000 条/次，
 // 防超大 sitemap 一次性打满渲染池）

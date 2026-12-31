@@ -48,8 +48,19 @@ func (d *CSRFDetector) Detect(req *http.Request) ([]types.Threat, error) {
 		}
 	}
 
-	// 如果没有 CSRF token 也没有 Authorization header，报告缺失
-	if csrfToken == "" && !hasAuth {
+	// 浏览器会话上下文判定：
+	//   - 携带 Cookie（可能被浏览器自动附带）→ 需要 CSRF 防护
+	//   - 或表单提交且带 Origin/Referer → 需要 CSRF 防护
+	// 无 Cookie、无 Authorization 的 JSON/无状态 API 调用（curl/服务端/移动端）不强行要求 CSRF token，
+	// 避免把正常 API POST 误判为 CSRF 攻击（实测误报主要来源）。
+	hasCookie := req.Header.Get("Cookie") != ""
+	contentType := strings.ToLower(req.Header.Get("Content-Type"))
+	isForm := strings.Contains(contentType, "application/x-www-form-urlencoded") ||
+		strings.Contains(contentType, "multipart/form-data")
+	isBrowserContext := hasCookie || (isForm && (req.Header.Get("Origin") != "" || req.Header.Get("Referer") != ""))
+
+	// 如果缺少 token 且处于浏览器上下文且没有 Authorization header，报告缺失
+	if csrfToken == "" && !hasAuth && isBrowserContext {
 		threats = append(threats, types.Threat{
 			Type:      "csrf",
 			SubType:   "Missing CSRF Token",

@@ -77,9 +77,13 @@ import wafScreen_en from './locales/pages/wafScreen.en.json'
 import wafScreen_ja from './locales/pages/wafScreen.ja.json'
 import wafScreen_ko from './locales/pages/wafScreen.ko.json'
 import wafScreen_zh from './locales/pages/wafScreen.zh.json'
+import apiAudit_en from './locales/pages/apiAudit.en.json'
 import wafSettings_en from './locales/pages/wafSettings.en.json'
+import apiAudit_ja from './locales/pages/apiAudit.ja.json'
 import wafSettings_ja from './locales/pages/wafSettings.ja.json'
+import apiAudit_ko from './locales/pages/apiAudit.ko.json'
 import wafSettings_ko from './locales/pages/wafSettings.ko.json'
+import apiAudit_zh from './locales/pages/apiAudit.zh.json'
 import wafSettings_zh from './locales/pages/wafSettings.zh.json'
 
 // ─── 页面级命名空间 locale 深度合并 ───
@@ -120,6 +124,7 @@ pageFiles.push({ zh: ssl_zh, en: ssl_en, ja: ssl_ja, ko: ssl_ko })
 pageFiles.push({ zh: system_zh, en: system_en, ja: system_ja, ko: system_ko })
 pageFiles.push({ zh: wafSettings_zh, en: wafSettings_en, ja: wafSettings_ja, ko: wafSettings_ko })
 pageFiles.push({ zh: wafScreen_zh, en: wafScreen_en, ja: wafScreen_ja, ko: wafScreen_ko })
+pageFiles.push({ zh: apiAudit_zh, en: apiAudit_en, ja: apiAudit_ja, ko: apiAudit_ko })
   // 页面文件自带命名空间顶层键（如 { "sites": {...} }），直接深度合并进 translation 根
   for (const byLang of pageFiles) {
     for (const lang of Object.keys(byLang)) {

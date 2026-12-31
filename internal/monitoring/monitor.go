@@ -244,7 +244,7 @@ func NewMonitor(config Config) *Monitor {
 
 // resolveMetricKey 将告警规则/文档中可能出现的别名指标名解析为 GetStats 返回的规范键。
 // 修复：内置 DefaultRules 使用 system_cpu_usage 等指标名，而 metricsGetter 只查 GetStats
-//（键为 cpuUsage 等），导致内置规则因 "metric not found" 永远不触发。此处在引擎查询层
+// （键为 cpuUsage 等），导致内置规则因 "metric not found" 永远不触发。此处在引擎查询层
 // 统一做一次别名归一，使规则/示例 JSON 两种命名风格都能命中真实指标。
 var metricAliases = map[string]string{
 	"system_cpu_usage":    "cpuUsage",

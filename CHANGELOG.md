@@ -5,6 +5,32 @@ All notable changes to Prerender Shield will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-31
+
+### Added
+- **IP 处罚模型（WAF-05）**：窗口内命中次数达阈值自动限时封禁（`punish_ban_seconds`）或永久封禁（`punish_permanent`），到期惰性自动解封；控制台 WAF 设置可配策略、查看生效封禁并手动封禁/解封；新增 `GET/POST /api/v1/firewall/punishments`、`DELETE /api/v1/firewall/punishments/:ip`
+- **API 资产与审计（WAF-06）**：`GET /api/v1/firewall/api-audit` 从访问日志聚合端点清单（UUID/数字/十六进制归一化、排除静态资源）、4xx/5xx/拦截/敏感数据命中与异常率；`GET /api/v1/firewall/trend` 返回近 24h 趋势；控制台新增「API 审计」页面（`/firewall/api-audit`）
+- **WAF 插件扩展点（WAF-09）**：`Engine.RegisterCoreDetector` / `UnregisterCoreDetector` / `ListCoreDetectors`（线程安全、同名热替换）；示例插件 `examples/plugins/customdetector` 与 `docs/features/plugin-guide.md`
+- **JSON 请求体检测**：`internal/firewall/jsonbody.go` 将 JSON body 展平写入 `req.Form`，覆盖 JSON API 的 SQLi/XSS/原型污染等攻击面
+- **分号感知查询扫描**：修复 Go `url.Query()` 丢弃含分号参数导致的绕过（`id=1;WAITFOR DELAY ...`），新增 `rawQueryPairs` 逐值扫描；OWASP 检测器补充表单/JSON body 扫描
+- **语义分析 PoC（WAF-12）**：`internal/firewall/semantic` 基于词法切分与 token 序列判断 6 类 SQL/命令注入特征（恒等条件、UNION、堆叠语句、时间盲注、文件读写、命令注入），实现 `CoreDetector` 可插件挂载；文档 `docs/SEMANTICS_POC.md`
+- **IPv6 全链路（WAF-07）**：DDoS IP 追踪对 IPv6 按 /64 聚合；补充中间件 IPv6 黑白名单与追踪/前缀测试
+- **WAF 流量监控与态势大屏（WAF-10）**：`internal/screen`、`/api/v1/waf/screen/{overview,bigscreen,realtime}` 与控制台 `/waf/screen/traffic`、`/waf/screen/bigscreen`
+- **可复现 WAF 基准**：`scripts/waf-bench`（23 攻击 + 24 良性样本）→ `docs/benchmarks/waf-benchmark.md`
+- 文档：`docs/features/ip-punishment-and-api-audit.md`、`docs/consistency-matrix.md`、`docs/DEPLOYMENT.md` 部署形态/HA 边界章节；`README` SEO 引擎 9 模块表与文档索引
+
+### Changed
+- CSRF 检测器仅对浏览器会话上下文（携带 Cookie，或表单提交且带 Origin/Referer）要求 token，无状态 JSON API 与 Authorization 请求不再误报
+- XSS/OWASP 等检测器扫描请求头时仅匹配 high/critical 规则（修复 Accept/Referer 天然触发 xss-004 中等级别噪声）
+- SQL 注入规则补充时间盲注特征（`WAITFOR DELAY` / `SLEEP(` / `pg_sleep(` / `BENCHMARK(`）
+- 原型污染规则 `owasp-a04` 级别调整为 high
+
+### Fixed
+- `.gitignore` 误忽略 `internal/config/*.go`、`deploy/helm/**`、`.github/ISSUE_TEMPLATE/config.yml` 导致仓库不可构建 → 收窄规则并补交源码
+- `release.yml` 校验和按平台独立产出并在发布 job 聚合/平铺；`ci.yml` 修复非法 `env`/`secrets` 语法并固定 E2E 运行器 ubuntu-24.04、lint 改为 `go vet`
+- 共享 packages 内置到仓库，构建与发布自包含；修复 `data race`（geoip 防抖字段读取、preheat 任务快照并发写）
+- 控制台 tsconfig 路径映射与 AlertConfig `Tabs items` 接线
+
 ## [3.1.0] - 2026-12-31
 
 ### Added

@@ -36,6 +36,26 @@
     "actionRedirect": "重定向",
     "redirectUrlLabel": "重定向目标 URL",
     "redirectUrlHelp": "命中且动作为“重定向”时跳转到该地址",
-    "redirectUrlPlaceholder": "https://example.com/blocked"
+    "redirectUrlPlaceholder": "https://example.com/blocked",
+    "punishSection": "IP 处罚策略",
+    "punishEnabled": "启用自动处罚",
+    "punishEnabledHelp": "窗口内多次命中后自动封禁；关闭后仅手动封禁生效",
+    "punishThreshold": "命中次数阈值",
+    "punishWindow": "计数窗口（秒）",
+    "punishBan": "限时封禁（秒）",
+    "punishPermanent": "永久封禁",
+    "punishPermanentHelp": "开启后达到阈值直接永久封禁，忽略限时封禁时长",
+    "punishList": "生效中的封禁",
+    "punishIP": "IP 地址",
+    "punishRemaining": "剩余时间",
+    "punishReason": "原因",
+    "punishUnban": "解封",
+    "punishUnbanned": "已解封",
+    "punishManualIP": "手动封禁 IP",
+    "punishManualPlaceholder": "输入要封禁的 IP（支持 IPv6）",
+    "punishManualAdd": "封禁",
+    "punishPermanentTag": "永久",
+    "punishEmpty": "暂无生效封禁",
+    "punishAdded": "已封禁"
   }
 }

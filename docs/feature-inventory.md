@@ -1,6 +1,6 @@
 # Prerender Shield 功能清单
 
-> 基于代码实际实现的完整功能清单，最后更新: 2026-06-13
+> 基于代码实际实现的完整功能清单，最后更新: 2026-12-31（v3.2.0）
 
 ---
 
@@ -335,3 +335,23 @@
 
 **总计: 96项功能全部实现**
 
+
+
+---
+
+## 十七、v3.2.0 新增能力（2026-12-31，WAF-01~12 / SEO 外显 / 发布链路）
+
+| # | 功能 | 实现文件 | 说明 | 状态 |
+|---|------|---------|------|------|
+| 97 | WAF 运行模式 observe | `middleware/waf.go:resolveWafAction`、`models/waf.go` | 观察模式仅记录不拦截，WAF Settings 一键切换 | ✅ |
+| 98 | WAF 命中动作可配 | `middleware/waf.go`、`middleware/challenge.go` | block / log / challenge（JS PoW）/ redirect（可配 URL 与状态码） | ✅ |
+| 99 | IP 处罚模型 | `firewall/punish/`、`middleware/waf.go`、`firewall_controller.go` | 阈值自动限时/永久封禁 + 到期自动解封 + 手动封禁/解封 API + 控制台 | ✅ |
+| 100 | API 审计 | `controllers/api_audit.go`、`web/src/pages/Firewall/ApiAudit.tsx` | 端点归一化聚合、4xx/5xx/拦截/敏感命中、24h 趋势 + 控制台页面 | ✅ |
+| 101 | IPv6 全链路 | `detectors/ddos/ip_tracker.go`、`middleware/ipv6_test.go` | IPv6 /64 聚合、黑名单/白名单/追踪 IPv6 用例 | ✅ |
+| 102 | 插件扩展点 | `firewall/engine.go`、`examples/plugins/customdetector/` | RegisterCoreDetector/Unregister/List + 示例插件 + 文档 | ✅ |
+| 103 | JSON 请求体扫描 | `firewall/jsonbody.go`、`engine.go` | JSON body 展平进 req.Form，覆盖 JSON API 攻击面 | ✅ |
+| 104 | 分号感知查询扫描 | `detectors/owasp_top10.go:rawQueryPairs` | 修复 Go url.Query() 丢弃分号参数导致的绕过 | ✅ |
+| 105 | 误报治理 | `detectors/csrf.go`、`owasp_top10.go`、`injection.go` | CSRF 仅浏览器会话上下文要求 token；请求头仅高危规则；时间盲注规则 | ✅ |
+| 106 | 语义分析 PoC | `firewall/semantic/` | SQL/命令注入 token 序列分析 6 类特征（默认不挂载，可插件启用） | ✅ PoC |
+| 107 | 攻击态势大屏 | `internal/screen/`、`controllers/screen_controller.go`、`web/src/pages/WafScreen/` | WAF 流量监控 + 态势大屏（含地图/实时指标） | ✅ |
+| 108 | WAF 检测基准 | `scripts/waf-bench/`、`docs/benchmarks/waf-benchmark.md` | 23 攻击 + 24 良性自测：检出率 100%、误报率 0%、平均 0.40ms | ✅ |

@@ -116,6 +116,15 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 			protectedGroup.GET("/firewall/blacklist", controllers.FirewallController.GetBlacklist)
 			protectedGroup.GET("/firewall/whitelist", controllers.FirewallController.GetWhitelist)
 
+			// API 审计（WAF-06）：端点资产清单 + 异常统计 + 近 24h 趋势
+			protectedGroup.GET("/firewall/api-audit", controllers.FirewallController.GetAPIAudit)
+			protectedGroup.GET("/firewall/trend", controllers.FirewallController.GetTrend)
+
+			// IP 处罚模型（WAF-05）：列表 / 手动封禁 / 解除
+			protectedGroup.GET("/firewall/punishments", controllers.FirewallController.GetPunishments)
+			protectedGroup.POST("/firewall/punishments", controllers.FirewallController.AddPunishment)
+			protectedGroup.DELETE("/firewall/punishments/:ip", controllers.FirewallController.DeletePunishment)
+
 			// 爬虫日志 API
 			protectedGroup.GET("/crawler/logs", controllers.CrawlerController.GetCrawlerLogs)
 			protectedGroup.GET("/crawler/stats", controllers.CrawlerController.GetCrawlerStats)

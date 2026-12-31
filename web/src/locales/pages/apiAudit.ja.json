@@ -1,0 +1,33 @@
+{
+  "apiAudit": {
+    "title": "API 資産と監査",
+    "subtitle": "アクセスログから API エンドポイント一覧・異常・機密データ検出を集計",
+    "selectSite": "サイトを選択",
+    "summary": {
+      "requests": "リクエスト数",
+      "endpoints": "API エンドポイント",
+      "blocked": "ブロック",
+      "sensitive": "機密検出",
+      "errorRate": "エラー率"
+    },
+    "endpoints": "エンドポイント一覧",
+    "trend": "直近 24 時間",
+    "trendHour": "時刻",
+    "trendTotal": "リクエスト",
+    "trendBlocked": "ブロック",
+    "trendErrors": "エラー",
+    "trendSensitive": "機密",
+    "endpoint": "エンドポイント",
+    "methods": "メソッド",
+    "requests": "リクエスト",
+    "blocked": "ブロック",
+    "errors4xx": "4xx",
+    "errors5xx": "5xx",
+    "sensitiveHits": "機密",
+    "errorRate": "エラー率",
+    "lastSeen": "最終出現",
+    "empty": "アクセスログがありません",
+    "refresh": "更新",
+    "loadFailed": "API 監査データの読み込みに失敗しました"
+  }
+}

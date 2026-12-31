@@ -4,12 +4,15 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"prerender-shield/internal/config"
+	"prerender-shield/internal/firewall/punish"
 	"prerender-shield/internal/logging"
 	"prerender-shield/internal/models"
 	"prerender-shield/internal/monitoring"
+	pkgredis "prerender-shield/internal/redis"
 	"prerender-shield/internal/site-handler"
 	"prerender-shield/internal/site-server"
 )
@@ -34,6 +37,10 @@ type FirewallControllerDeps struct {
 	CrawlerLogMgr *logging.CrawlerLogManager
 	VisitLogMgr   *logging.VisitLogManager
 	Monitor       *monitoring.Monitor
+	// RedisClient 用于 IP 处罚记录读写（WAF-05，可选）
+	RedisClient *pkgredis.Client
+	// PunishStore 显式注入处罚存储（测试或自定义持久化；非 nil 时优先于 RedisClient）
+	PunishStore punish.Store
 }
 
 // FirewallController handles WAF configuration requests
@@ -107,6 +114,12 @@ func (c *FirewallController) UpdateWafConfig(ctx *gin.Context) {
 		Mode        string `json:"mode"`
 		Action      string `json:"action"`
 		RedirectURL string `json:"redirect_url"`
+		// IP 处罚策略（WAF-05）：nil 表示保持原配置
+		PunishEnabled    *bool `json:"punish_enabled"`
+		PunishThreshold  *int  `json:"punish_threshold"`
+		PunishWindowSec  *int  `json:"punish_window_sec"`
+		PunishBanSeconds *int  `json:"punish_ban_seconds"`
+		PunishPermanent  *bool `json:"punish_permanent"`
 	}
 
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -130,6 +143,18 @@ func (c *FirewallController) UpdateWafConfig(ctx *gin.Context) {
 	if strings.EqualFold(strings.TrimSpace(req.Action), "redirect") && strings.TrimSpace(req.RedirectURL) == "" &&
 		!strings.EqualFold(strings.TrimSpace(req.Mode), "observe") {
 		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "redirect_url is required when action=redirect"})
+		return
+	}
+	if req.PunishThreshold != nil && (*req.PunishThreshold < 1 || *req.PunishThreshold > 10000) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "punish_threshold must be between 1 and 10000"})
+		return
+	}
+	if req.PunishWindowSec != nil && (*req.PunishWindowSec < 1 || *req.PunishWindowSec > 86400) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "punish_window_sec must be between 1 and 86400"})
+		return
+	}
+	if req.PunishBanSeconds != nil && (*req.PunishBanSeconds < 1 || *req.PunishBanSeconds > 2592000) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "punish_ban_seconds must be between 1 and 2592000"})
 		return
 	}
 
@@ -161,6 +186,21 @@ func (c *FirewallController) UpdateWafConfig(ctx *gin.Context) {
 	}
 	if u := strings.TrimSpace(req.RedirectURL); u != "" {
 		config.RedirectURL = u
+	}
+	if req.PunishEnabled != nil {
+		config.PunishEnabled = *req.PunishEnabled
+	}
+	if req.PunishThreshold != nil {
+		config.PunishThreshold = *req.PunishThreshold
+	}
+	if req.PunishWindowSec != nil {
+		config.PunishWindowSec = *req.PunishWindowSec
+	}
+	if req.PunishBanSeconds != nil {
+		config.PunishBanSeconds = *req.PunishBanSeconds
+	}
+	if req.PunishPermanent != nil {
+		config.PunishPermanent = *req.PunishPermanent
 	}
 
 	// Update Relations
@@ -428,4 +468,106 @@ func NewFirewallControllerWithDeps(wafRepo WafRepository, deps *FirewallControll
 		wafRepo: wafRepo,
 		deps:    deps,
 	}
+}
+
+// punishService 返回处罚服务：优先显式注入的 PunishStore，其次基于 Redis；都没有时返回 nil
+func (c *FirewallController) punishService() *punish.Service {
+	if c.deps == nil {
+		return nil
+	}
+	if c.deps.PunishStore != nil {
+		return punish.NewService(c.deps.PunishStore)
+	}
+	if c.deps.RedisClient == nil || c.deps.RedisClient.GetRawClient() == nil {
+		return nil
+	}
+	return punish.NewService(punish.NewRedisStore(c.deps.RedisClient.GetRawClient()))
+}
+
+// GetPunishments 列出生效中的 IP 处罚记录（WAF-05）
+func (c *FirewallController) GetPunishments(ctx *gin.Context) {
+	siteID := ctx.Query("site_id")
+	if siteID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "site_id is required"})
+		return
+	}
+	svc := c.punishService()
+	if svc == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "punishment store unavailable"})
+		return
+	}
+	now := time.Now()
+	records := svc.List(siteID, now)
+	items := make([]gin.H, 0, len(records))
+	for _, r := range records {
+		items = append(items, gin.H{
+			"ip":                r.IP,
+			"permanent":         r.Permanent,
+			"expires_at":        r.ExpiresAt,
+			"remaining_seconds": r.RemainingSeconds(now),
+			"reason":            r.Reason,
+			"strikes":           r.Strikes,
+			"created_at":        r.CreatedAt,
+		})
+	}
+	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "success", "data": gin.H{"items": items, "total": len(items)}})
+}
+
+// AddPunishment 手动封禁 IP：permanent=true 永久；否则按 seconds 限时（WAF-05）
+func (c *FirewallController) AddPunishment(ctx *gin.Context) {
+	var req struct {
+		SiteID    string `json:"site_id"`
+		IP        string `json:"ip"`
+		Permanent bool   `json:"permanent"`
+		Seconds   int    `json:"seconds"`
+		Reason    string `json:"reason"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
+		return
+	}
+	req.SiteID = strings.TrimSpace(req.SiteID)
+	req.IP = strings.TrimSpace(req.IP)
+	if req.SiteID == "" || req.IP == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "site_id and ip are required"})
+		return
+	}
+	if !req.Permanent && (req.Seconds < 1 || req.Seconds > 2592000) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "seconds must be between 1 and 2592000 for temporary ban"})
+		return
+	}
+	svc := c.punishService()
+	if svc == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "punishment store unavailable"})
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "manual ban"
+	}
+	if err := svc.Ban(req.SiteID, req.IP, req.Permanent, req.Seconds, reason, time.Now()); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "IP banned", "data": gin.H{"ip": req.IP, "permanent": req.Permanent}})
+}
+
+// DeletePunishment 解除 IP 处罚（WAF-05）
+func (c *FirewallController) DeletePunishment(ctx *gin.Context) {
+	siteID := ctx.Query("site_id")
+	ip := ctx.Param("ip")
+	if siteID == "" || ip == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "site_id and ip are required"})
+		return
+	}
+	svc := c.punishService()
+	if svc == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "punishment store unavailable"})
+		return
+	}
+	if err := svc.Unban(siteID, ip); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "IP unbanned"})
 }

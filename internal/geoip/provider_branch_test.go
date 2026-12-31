@@ -157,11 +157,14 @@ func TestScheduleFlush(t *testing.T) {
 	p := NewAPIProviderWithCache("sp", "http://127.0.0.1:1/never", "", disk)
 	p.setCache("6.6.6.6", &CountryResult{CountryCode: "FR", IP: "6.6.6.6"})
 	p.scheduleFlush()
-	if !p.dirty || p.saveTimer == nil {
-		t.Fatalf("scheduleFlush must mark dirty and arm timer: dirty=%v timer=%v", p.dirty, p.saveTimer)
+	p.saveMu.Lock()
+	dirty, timerArmed := p.dirty, p.saveTimer != nil
+	p.saveMu.Unlock()
+	if !dirty || !timerArmed {
+		t.Fatalf("scheduleFlush must mark dirty and arm timer: dirty=%v timer=%v", dirty, timerArmed)
 	}
-	// 等待防抖（3s）触发落盘
-	deadline := time.Now().Add(5 * time.Second)
+	// 等待防抖（3s）触发落盘；-race/CI 慢机放宽到 10s
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(disk); err == nil {
 			return

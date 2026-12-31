@@ -276,6 +276,17 @@ type FirewallConfig struct {
 	// BotVerify 爬虫真实性验证（Google rDNS 双向验证，log-only：
 	// 结果写入爬虫日志 Verified 字段，不拦截不降权；默认关闭）
 	BotVerify BotVerifyConfig `yaml:"bot_verify" json:"bot_verify"`
+	// Punishment IP 处罚策略：窗口内多次命中后自动限时封禁或永久封禁
+	Punishment PunishmentConfig `yaml:"punishment" json:"punishment"`
+}
+
+// PunishmentConfig IP 处罚策略配置（WAF-05）
+type PunishmentConfig struct {
+	Enabled    bool `yaml:"enabled" json:"enabled"`         // 是否启用自动处罚
+	Threshold  int  `yaml:"threshold" json:"threshold"`     // 窗口内命中次数阈值（默认 5）
+	WindowSec  int  `yaml:"window_sec" json:"window_sec"`   // 命中计数窗口（秒，默认 60）
+	BanSeconds int  `yaml:"ban_seconds" json:"ban_seconds"` // 限时惩罚时长（秒，默认 600）
+	Permanent  bool `yaml:"permanent" json:"permanent"`     // true=永久封禁
 }
 
 // BotVerifyConfig 爬虫真实性验证配置

@@ -2,6 +2,7 @@ package detectors
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -32,6 +33,12 @@ func checkHTTPInputs(req *http.Request, compiledRules []compiledRule, threatType
 		threats = append(threats, matchValues(name, values, compiledRules, threatType, "")...)
 	}
 
+	// 1.5 分号感知的原始查询参数：Go 的 url.Query() 会整体丢弃含分号的参数
+	// （如 id=1;WAITFOR DELAY ...），这里按 & 手工拆分并逐个解码值，避免分号型注入绕过。
+	for name, value := range rawQueryPairs(req) {
+		threats = append(threats, matchValues(name, []string{value}, compiledRules, threatType, "")...)
+	}
+
 	// 2. 检查 POST body / Form 数据 (需 engine 先调用 req.ParseForm())
 	if req.Form != nil {
 		for name, values := range req.Form {
@@ -43,18 +50,24 @@ func checkHTTPInputs(req *http.Request, compiledRules []compiledRule, threatType
 		}
 	}
 
-	// 3. 检查请求头
+	// 3. 检查请求头：仅匹配 high/critical 规则。
+	// 中等级别的宽泛规则（如 xss-004 的引号/斜杠闭合）会被 Accept、Referer 等标准头天然命中，
+	// 造成大量无意义告警，故请求头只做高危规则匹配。
 	for name, values := range req.Header {
-		threats = append(threats, matchValues(name, values, compiledRules, threatType, " in header")...)
+		threats = append(threats, matchValues(name, values, compiledRules, threatType, " in header", true)...)
 	}
 
 	return threats
 }
 
-func matchValues(name string, values []string, compiledRules []compiledRule, threatType, suffix string) []types.Threat {
+func matchValues(name string, values []string, compiledRules []compiledRule, threatType, suffix string, highOnly ...bool) []types.Threat {
+	onlyHigh := len(highOnly) > 0 && highOnly[0]
 	var threats []types.Threat
 	for _, value := range values {
 		for _, cr := range compiledRules {
+			if onlyHigh && cr.rule.Severity != "high" && cr.rule.Severity != "critical" {
+				continue
+			}
 			if cr.regex.MatchString(value) {
 				threats = append(threats, types.Threat{
 					Type:      threatType,
@@ -110,7 +123,7 @@ func (d *OWASPTop10Detector) compileRules() {
 		{ID: "owasp-a02", Name: "Sensitive Data Exposure", Category: "owasp_top10", Pattern: `(passwd|password|secret|private|credential|token)\s*=\s*[^&]+`, Severity: "high"},
 
 		// A04: Insecure Design
-		{ID: "owasp-a04", Name: "Mass Assignment", Category: "owasp_top10", Pattern: `(__proto__|prototype|constructor)`, Severity: "medium"},
+		{ID: "owasp-a04", Name: "Mass Assignment", Category: "owasp_top10", Pattern: `(__proto__|prototype|constructor)`, Severity: "high"},
 
 		// A05: Security Misconfiguration
 		{ID: "owasp-a05", Name: "Server Info Disclosure", Category: "owasp_top10", Pattern: `(server-tokens|X-Powered-By|PHP/)`, Severity: "low"},
@@ -216,6 +229,24 @@ func (d *OWASPTop10Detector) Detect(req *http.Request) ([]types.Threat, error) {
 		}
 	}
 
+	// 检查表单 / JSON 请求体（引擎已将 body 展平进 req.Form）
+	if req.Form != nil {
+		for name, values := range req.Form {
+			for _, value := range values {
+				for _, cr := range compiledRules {
+					if cr.regex.MatchString(value) {
+						threats = append(threats, d.createThreat(
+							cr.rule,
+							name,
+							value,
+							"OWASP Top 10: "+cr.rule.Name+" detected",
+						))
+					}
+				}
+			}
+		}
+	}
+
 	// 检查请求头 - 仅检测扫描工具
 	userAgent := req.Header.Get("User-Agent")
 	for _, cr := range compiledRules {
@@ -232,4 +263,34 @@ func (d *OWASPTop10Detector) Detect(req *http.Request) ([]types.Threat, error) {
 	}
 
 	return threats, nil
+}
+
+// rawQueryPairs 按 & 拆分 RawQuery 并逐个解码值；与 url.Query() 不同，
+// 含分号的参数不会被丢弃（保留原始分号串供规则匹配）。
+func rawQueryPairs(req *http.Request) map[string]string {
+	out := map[string]string{}
+	if req == nil || req.URL == nil || req.URL.RawQuery == "" {
+		return out
+	}
+	for _, part := range strings.Split(req.URL.RawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		name, value := part, ""
+		if i := strings.Index(part, "="); i >= 0 {
+			name, value = part[:i], part[i+1:]
+		}
+		if dec, err := url.QueryUnescape(value); err == nil {
+			value = dec
+		}
+		if decName, err := url.QueryUnescape(name); err == nil {
+			name = decName
+		}
+		if prev, ok := out[name]; ok && prev != value {
+			out[name] = prev + "; " + value
+		} else {
+			out[name] = value
+		}
+	}
+	return out
 }

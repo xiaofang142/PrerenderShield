@@ -126,6 +126,11 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               label: <Link to="/waf/screen/bigscreen" style={{ color: '#333333' }}>{t('menu.wafBigScreen')}</Link>
             },
             {
+              key: '/firewall/api-audit',
+              icon: <SafetyCertificateOutlined style={{ color: '#333333' }} />,
+              label: <Link to="/firewall/api-audit" style={{ color: '#333333' }}>{t('menu.apiAudit')}</Link>
+            },
+            {
               key: '/firewall/rules',
               icon: <SecurityScanOutlined style={{ color: '#2f855a' }} />,
               label: <Link to="/firewall/rules" style={{ color: '#333333' }}>{t('menu.wafRules')}</Link>

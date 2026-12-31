@@ -14,6 +14,7 @@ import (
 //   - 命中 challenge 动作且未携带有效凭证时，返回一段 HTML + JS
 //   - 浏览器执行 JS 暴力搜索 nonce，使 FNV-1a(siteID|exp|nonce) 以 "0000" 开头
 //   - 解出后写入 __ps_challenge=exp.nonce cookie 并刷新，服务端同算法校验
+//
 // 说明：这是给自动化脚本增加成本的最小实现，不替代完整的人机验证产品。
 const (
 	wafChallengeCookie = "__ps_challenge"

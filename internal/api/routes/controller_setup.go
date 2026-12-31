@@ -134,6 +134,7 @@ func SetupControllers(
 			CrawlerLogMgr: crawlerLogMgr,
 			VisitLogMgr:   visitLogMgr,
 			Monitor:       monitor,
+			RedisClient:   redisClient,
 		}),
 		CrawlerController: controllers.NewCrawlerController(crawlerLogMgr),
 		PreheatController: controllers.NewPreheatController(prerenderManager, redisClient, scheduler, cfg),

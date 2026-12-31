@@ -864,9 +864,9 @@ func TestIPTracker_getIPPrefix_InvalidIP(t *testing.T) {
 
 // TestIPTracker_getIPPrefix_IPv6 测试 getIPPrefix 处理 IPv6
 func TestIPTracker_getIPPrefix_IPv6(t *testing.T) {
-	// IPv6 地址应该返回原值
+	// IPv6 地址按 /64 前缀聚合（WAF-07）
 	prefix := getIPPrefix("::1")
-	assert.Equal(t, "::1", prefix)
+	assert.Equal(t, "::/64", prefix)
 }
 
 // TestIPTracker_updateSuspiciousScore_EmptyWindow 测试 updateSuspiciousScore 空窗口

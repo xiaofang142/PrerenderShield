@@ -185,6 +185,13 @@ export const firewallApi = {
   getFirewallRules: (siteId: string) => api.get(`/firewall/rules`, { params: { site_id: siteId } }),
   saveFirewallRules: (siteId: string, rules: any[]) => api.post(`/firewall/rules`, { site_id: siteId, rules }),
   deleteFirewallRule: (siteId: string, ruleId: string) => api.delete(`/firewall/rules/${ruleId}`, { params: { site_id: siteId } }),
+  // WAF-05 IP 处罚：生效封禁列表 / 手动封禁 / 解封
+  getPunishments: (siteId: string) => api.get('/firewall/punishments', { params: { site_id: siteId } }),
+  addPunishment: (data: { site_id: string; ip: string; permanent: boolean; seconds?: number; reason?: string }) => api.post('/firewall/punishments', data),
+  deletePunishment: (siteId: string, ip: string) => api.delete(`/firewall/punishments/${encodeURIComponent(ip)}`, { params: { site_id: siteId } }),
+  // WAF-06 API 审计：端点清单 + 异常统计 / 近 24h 趋势
+  getAPIAudit: (siteId: string, limit?: number) => api.get('/firewall/api-audit', { params: { site_id: siteId, ...(limit ? { limit } : {}) } }),
+  getTrend: (siteId: string) => api.get('/firewall/trend', { params: { site_id: siteId } }),
 }
 
 // 渲染预热 API

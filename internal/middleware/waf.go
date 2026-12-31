@@ -14,6 +14,7 @@ import (
 
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/firewall"
+	"prerender-shield/internal/firewall/punish"
 	"prerender-shield/internal/firewall/types"
 	"prerender-shield/internal/logging"
 	"prerender-shield/internal/models"
@@ -24,6 +25,39 @@ import (
 
 // wafLogObserver 仅供测试观察写入的 WAF 日志（生产为 nil）
 var wafLogObserver func(models.AccessLog)
+
+// newPunishStore 处罚存储工厂（测试可替换为内存实现；Redis 不可用时返回 nil 跳过处罚）
+var newPunishStore = func(rc *pkgredis.Client) punish.Store {
+	if rc == nil || rc.GetRawClient() == nil {
+		return nil
+	}
+	return punish.NewRedisStore(rc.GetRawClient())
+}
+
+// resolvePunishPolicy 合并 YAML punishment 与 WAF Settings（wafRepo）中的处罚策略
+func resolvePunishPolicy(site config.SiteConfig, wafRepo *repository.WafRepository) punish.Policy {
+	pc := site.Firewall.Punishment
+	p := punish.Policy{
+		Enabled:   pc.Enabled,
+		Threshold: pc.Threshold,
+		Window:    time.Duration(pc.WindowSec) * time.Second,
+		Ban:       time.Duration(pc.BanSeconds) * time.Second,
+		Permanent: pc.Permanent,
+	}
+	if wafRepo != nil {
+		if cfg, err := wafRepo.GetWafConfigBySiteID(site.ID); err == nil && cfg != nil &&
+			(cfg.PunishEnabled || cfg.PunishThreshold > 0 || cfg.PunishWindowSec > 0 || cfg.PunishBanSeconds > 0 || cfg.PunishPermanent) {
+			p = punish.Policy{
+				Enabled:   cfg.PunishEnabled,
+				Threshold: cfg.PunishThreshold,
+				Window:    time.Duration(cfg.PunishWindowSec) * time.Second,
+				Ban:       time.Duration(cfg.PunishBanSeconds) * time.Second,
+				Permanent: cfg.PunishPermanent,
+			}
+		}
+	}
+	return p.Normalize()
+}
 
 // resolvedWafAction WAF 运行模式与命中动作解析结果
 type resolvedWafAction struct {
@@ -113,6 +147,9 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 		requestID := uuid.New().String()
 		startTime := time.Now()
 
+		// 处罚服务：Redis 可用时启用（Redis 故障降级跳过，不阻塞流量）
+		ps := punish.NewService(newPunishStore(redisClient))
+
 		// handle 按当前动作处理命中：记录日志并执行对应响应。
 		// log/observe 动作会放行请求（c.Next），其余动作阻断。
 		handle := func(reason, ruleID string, _ *types.Threat) {
@@ -155,6 +192,15 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 
 			duration := time.Since(startTime).Milliseconds()
 
+			// 自动处罚：阻断/重定向类命中累计计数，达到阈值后写入限时/永久封禁
+			if ps != nil && (action == "block" || action == "redirect") {
+				pp := resolvePunishPolicy(site, wafRepo)
+				if triggered, rec := ps.OnHit(site.ID, clientIP, pp, reason, time.Now()); triggered && rec != nil {
+					logging.DefaultLogger.Info("[WAF Punish] %s banned after %d hits in %s (permanent=%v, reason=%s)\n",
+						clientIP, rec.Strikes, pp.Window, rec.Permanent, reason)
+				}
+			}
+
 			switch action {
 			case "log":
 				// 观察模式 / 仅记录：不拦截，继续放行
@@ -188,6 +234,48 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 		for _, ip := range site.Firewall.Whitelist {
 			if ip == clientIP {
 				c.Next()
+				return
+			}
+		}
+
+		// 1.5 IP 处罚检查：已处于限时/永久封禁的 IP 直接阻断（到期记录惰性自动解封）
+		if ps != nil {
+			if rec, banned := ps.Get(site.ID, clientIP, time.Now()); banned && rec != nil {
+				limit := "永久"
+				if !rec.Permanent {
+					limit = fmt.Sprintf("剩余 %ds", rec.RemainingSeconds(time.Now()))
+				}
+				log := models.AccessLog{
+					ID:          uuid.New().String(),
+					SiteID:      site.ID,
+					RequestID:   requestID,
+					IPAddress:   clientIP,
+					Method:      method,
+					RequestPath: requestPath,
+					UserAgent:   userAgent,
+					StatusCode:  http.StatusForbidden,
+					Action:      "block",
+					RuleID:      "ip_punish",
+					Reason:      fmt.Sprintf("IP is banned (%s): %s", limit, rec.Reason),
+					CreatedAt:   time.Now(),
+				}
+				if wafLogObserver != nil {
+					wafLogObserver(log)
+				}
+				if logWriter != nil {
+					logWriter.Write(log)
+				} else if wafRepo != nil {
+					wafRepo.CreateAccessLog(&log)
+				}
+				logging.DefaultLogger.Info("[WAF Punish] [%dms] %s %s from %s - banned (%s)\n",
+					time.Since(startTime).Milliseconds(), method, requestPath, clientIP, limit)
+				c.JSON(http.StatusForbidden, gin.H{
+					"code":       403,
+					"message":    "IP is temporarily blocked by WAF punishment policy",
+					"reason":     log.Reason,
+					"request_id": requestID,
+				})
+				c.Abort()
 				return
 			}
 		}

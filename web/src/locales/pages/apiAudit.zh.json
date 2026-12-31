@@ -1,0 +1,33 @@
+{
+  "apiAudit": {
+    "title": "API 资产与审计",
+    "subtitle": "从访问日志自动聚合 API 端点清单、异常状态与敏感数据命中趋势",
+    "selectSite": "选择站点",
+    "summary": {
+      "requests": "统计请求数",
+      "endpoints": "API 端点数",
+      "blocked": "被拦截请求",
+      "sensitive": "敏感数据命中",
+      "errorRate": "异常率"
+    },
+    "endpoints": "端点清单",
+    "trend": "近 24 小时趋势",
+    "trendHour": "时间",
+    "trendTotal": "请求",
+    "trendBlocked": "拦截",
+    "trendErrors": "错误",
+    "trendSensitive": "敏感命中",
+    "endpoint": "端点",
+    "methods": "方法",
+    "requests": "请求数",
+    "blocked": "拦截",
+    "errors4xx": "4xx",
+    "errors5xx": "5xx",
+    "sensitiveHits": "敏感命中",
+    "errorRate": "异常率",
+    "lastSeen": "最后出现",
+    "empty": "暂无访问日志",
+    "refresh": "刷新",
+    "loadFailed": "加载 API 审计数据失败"
+  }
+}

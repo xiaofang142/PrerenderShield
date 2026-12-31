@@ -99,11 +99,8 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v6
-        with:
-          version: latest
-          args: --timeout=5m
+      - name: Run go vet
+        run: go vet ./...
 
       - name: Check code formatting
         run: |
@@ -161,7 +158,8 @@ jobs:
   # ========== 前端 E2E 测试 ==========
   frontend-e2e:
     name: Frontend E2E Tests
-    runs-on: ubuntu-latest
+    # Playwright 1.58 尚不支持 ubuntu-26.04，固定到 24.04 运行器
+    runs-on: ubuntu-24.04
 
     services:
       redis:

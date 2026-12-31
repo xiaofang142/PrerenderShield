@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Switch, Select, Card, Divider, Row, Col, App } from 'antd';
+import { Form, Input, InputNumber, Button, Switch, Select, Card, Divider, Row, Col, Table, Tag, Space, Popconfirm, App } from 'antd';
 import { ArrowLeftOutlined, SaveOutlined } from '@ant-design/icons';
 import { firewallApi, sitesApi } from '../services/api';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +15,12 @@ const WAFSettings: React.FC = () => {
   const action = Form.useWatch('action', form);
   const [loading, setLoading] = useState(false);
   const [siteName, setSiteName] = useState('');
+  // WAF-05 处罚列表与手动封禁状态
+  const [punishments, setPunishments] = useState<any[]>([]);
+  const [punishIP, setPunishIP] = useState('');
+  const [punishPermanent, setPunishPermanent] = useState(false);
+  const [punishSeconds, setPunishSeconds] = useState(3600);
+  const [punishBusy, setPunishBusy] = useState(false);
   // 竞态防护：路由参数快速变化时，旧请求的响应不再写入 state
   const requestVersionRef = useRef(0);
 
@@ -46,6 +52,11 @@ const WAFSettings: React.FC = () => {
           mode: config.mode || 'block',
           action: config.action || 'block',
           redirect_url: config.redirect_url || '',
+          punish_enabled: !!config.punish_enabled,
+          punish_threshold: config.punish_threshold || 5,
+          punish_window_sec: config.punish_window_sec || 60,
+          punish_ban_seconds: config.punish_ban_seconds || 600,
+          punish_permanent: !!config.punish_permanent,
           custom_block_page: config.custom_block_page,
           rate_limit_count: config.rate_limit_count,
           rate_limit_window: config.rate_limit_window,
@@ -54,11 +65,63 @@ const WAFSettings: React.FC = () => {
           blacklist_ips: config.ip_blacklist?.map((i: any) => i.ip_address) || [],
         });
       }
+      fetchPunishments(siteId);
     } catch (error) {
       console.error('Failed to fetch WAF settings:', error);
       message.error(t('wafSettings.fetchConfigFailed'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchPunishments = async (siteId: string) => {
+    try {
+      const res = await firewallApi.getPunishments(siteId);
+      if (res.code === 200) {
+        setPunishments(res.data?.items || []);
+      }
+    } catch {
+      // 处罚列表加载失败不阻塞主配置表单
+    }
+  };
+
+  const handleAddPunishment = async () => {
+    if (!id || !punishIP.trim()) return;
+    setPunishBusy(true);
+    try {
+      const res = await firewallApi.addPunishment({
+        site_id: id,
+        ip: punishIP.trim(),
+        permanent: punishPermanent,
+        seconds: punishPermanent ? undefined : punishSeconds,
+        reason: 'manual ban',
+      });
+      if (res.code === 200) {
+        message.success(t('wafSettings.punishAdded'));
+        setPunishIP('');
+        fetchPunishments(id);
+      } else {
+        message.error(res.message || t('wafSettings.saveFailed'));
+      }
+    } catch (error) {
+      message.error(t('wafSettings.saveFailed'));
+    } finally {
+      setPunishBusy(false);
+    }
+  };
+
+  const handleUnban = async (ip: string) => {
+    if (!id) return;
+    try {
+      const res = await firewallApi.deletePunishment(id, ip);
+      if (res.code === 200) {
+        message.success(t('wafSettings.punishUnbanned'));
+        fetchPunishments(id);
+      } else {
+        message.error(res.message || t('wafSettings.saveFailed'));
+      }
+    } catch (error) {
+      message.error(t('wafSettings.saveFailed'));
     }
   };
 
@@ -69,6 +132,7 @@ const WAFSettings: React.FC = () => {
       const res = await firewallApi.updateWafConfig(id, values);
       if (res.code === 200) {
         message.success(t('wafSettings.saveSuccess'));
+        fetchPunishments(id);
       } else {
         message.error(t('wafSettings.saveFailedWithReason', { reason: res.message }));
       }
@@ -97,6 +161,11 @@ const WAFSettings: React.FC = () => {
             enabled: true,
             mode: 'block',
             action: 'block',
+            punish_enabled: false,
+            punish_threshold: 5,
+            punish_window_sec: 60,
+            punish_ban_seconds: 600,
+            punish_permanent: false,
           }}
         >
           <Form.Item name="enabled" label={t('wafSettings.enableFirewall')} valuePropName="checked">
@@ -162,6 +231,33 @@ const WAFSettings: React.FC = () => {
             <Select mode="tags" placeholder={t('wafSettings.ipPlaceholder')} tokenSeparators={[',', '\n']} />
           </Form.Item>
 
+          <Divider orientation="left">{t('wafSettings.punishSection')}</Divider>
+          <Row gutter={16}>
+            <Col span={6}>
+              <Form.Item name="punish_enabled" label={t('wafSettings.punishEnabled')} valuePropName="checked" help={t('wafSettings.punishEnabledHelp')}>
+                <Switch />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="punish_threshold" label={t('wafSettings.punishThreshold')}>
+                <InputNumber min={1} max={10000} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="punish_window_sec" label={t('wafSettings.punishWindow')}>
+                <InputNumber min={1} max={86400} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="punish_ban_seconds" label={t('wafSettings.punishBan')}>
+                <InputNumber min={1} max={2592000} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="punish_permanent" label={t('wafSettings.punishPermanent')} valuePropName="checked" help={t('wafSettings.punishPermanentHelp')}>
+            <Switch />
+          </Form.Item>
+
           <Divider orientation="left">{t('wafSettings.blockPageSection')}</Divider>
           <Form.Item name="custom_block_page" label={t('wafSettings.customBlockPage')}>
             <Input.TextArea rows={6} placeholder="<html><body><h1>Access Denied</h1></body></html>" />
@@ -173,6 +269,61 @@ const WAFSettings: React.FC = () => {
             </Button>
           </Form.Item>
         </Form>
+      </Card>
+
+      <Card title={t('wafSettings.punishList')} style={{ marginTop: 16 }}>
+        <Space style={{ marginBottom: 12, flexWrap: 'wrap' }} wrap>
+          <Input
+            placeholder={t('wafSettings.punishManualPlaceholder')}
+            value={punishIP}
+            onChange={(e) => setPunishIP(e.target.value)}
+            style={{ width: 260 }}
+          />
+          <Select
+            value={punishPermanent ? 'perm' : 'temp'}
+            onChange={(v) => setPunishPermanent(v === 'perm')}
+            style={{ width: 120 }}
+            options={[
+              { value: 'temp', label: t('wafSettings.punishBan') },
+              { value: 'perm', label: t('wafSettings.punishPermanentTag') },
+            ]}
+          />
+          {!punishPermanent && (
+            <InputNumber
+              min={1}
+              max={2592000}
+              value={punishSeconds}
+              onChange={(v) => setPunishSeconds(v || 60)}
+              addonAfter="s"
+            />
+          )}
+          <Button type="primary" onClick={handleAddPunishment} loading={punishBusy} disabled={!punishIP.trim()}>
+            {t('wafSettings.punishManualAdd')}
+          </Button>
+        </Space>
+        <Table
+          rowKey="ip"
+          size="small"
+          pagination={false}
+          dataSource={punishments}
+          locale={{ emptyText: t('wafSettings.punishEmpty') }}
+          columns={[
+            { title: t('wafSettings.punishIP'), dataIndex: 'ip', key: 'ip' },
+            {
+              title: t('wafSettings.punishRemaining'), dataIndex: 'remaining_seconds', key: 'remaining_seconds',
+              render: (v: number, record: any) => (record.permanent ? <Tag color="red">{t('wafSettings.punishPermanentTag')}</Tag> : `${v}s`),
+            },
+            { title: t('wafSettings.punishReason'), dataIndex: 'reason', key: 'reason' },
+            {
+              title: '', key: 'op',
+              render: (_: any, record: any) => (
+                <Popconfirm title={`${t('wafSettings.punishUnban')} ${record.ip}?`} onConfirm={() => handleUnban(record.ip)}>
+                  <Button size="small" danger>{t('wafSettings.punishUnban')}</Button>
+                </Popconfirm>
+              ),
+            },
+          ]}
+        />
       </Card>
     </div>
   );

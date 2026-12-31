@@ -36,6 +36,26 @@
     "actionRedirect": "Redirect",
     "redirectUrlLabel": "Redirect URL",
     "redirectUrlHelp": "Target URL when action is Redirect",
-    "redirectUrlPlaceholder": "https://example.com/blocked"
+    "redirectUrlPlaceholder": "https://example.com/blocked",
+    "punishSection": "IP Punishment Policy",
+    "punishEnabled": "Enable auto punishment",
+    "punishEnabledHelp": "Auto-ban an IP after repeated hits in the window; manual bans still apply when off",
+    "punishThreshold": "Hit threshold",
+    "punishWindow": "Counting window (sec)",
+    "punishBan": "Temporary ban (sec)",
+    "punishPermanent": "Permanent ban",
+    "punishPermanentHelp": "Ban permanently once threshold is reached (ignores temporary duration)",
+    "punishList": "Active punishments",
+    "punishIP": "IP address",
+    "punishRemaining": "Remaining",
+    "punishReason": "Reason",
+    "punishUnban": "Unban",
+    "punishUnbanned": "Unbanned",
+    "punishManualIP": "Manually ban IP",
+    "punishManualPlaceholder": "IP to ban (IPv6 supported)",
+    "punishManualAdd": "Ban",
+    "punishPermanentTag": "Permanent",
+    "punishEmpty": "No active punishments",
+    "punishAdded": "IP banned"
   }
 }
