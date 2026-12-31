@@ -72,7 +72,7 @@ jobs:
           # 包内根目录为 api，与 install.sh 二进制模式 `tar xzf && chmod +x api` 约定一致
           tar -czf "../prerender-shield_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" api web configs docs
           cd ..
-          sha256sum "prerender-shield_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" >> ../sha256sums.txt
+          sha256sum "prerender-shield_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" > "../sha256sums_${{ matrix.goos }}_${{ matrix.goarch }}.txt"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -80,6 +80,7 @@ jobs:
           name: prerender-shield_${{ matrix.goos }}_${{ matrix.goarch }}
           path: |
             dist/prerender-shield_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz
+            sha256sums_${{ matrix.goos }}_${{ matrix.goarch }}.txt
           retention-days: 7
 
   release:
@@ -97,6 +98,8 @@ jobs:
       - name: Verify checksum manifest
         working-directory: artifacts
         run: |
+          # 各平台矩阵各自产出 sha256sums_<os>_<arch>.txt，此处聚合为单一清单
+          cat sha256sums_*.txt | sort > sha256sums.txt
           cat sha256sums.txt
           sha256sum -c sha256sums.txt
 
