@@ -100,6 +100,8 @@ jobs:
         run: |
           # 各平台矩阵各自产出 sha256sums_<os>_<arch>.txt，此处聚合为单一清单
           cat sha256sums_*.txt | sort > sha256sums.txt
+          # upload-artifact 保留 dist/ 子目录，校验与发布前统一平铺到 artifacts 根
+          if [ -d dist ]; then mv dist/prerender-shield_*.tar.gz .; fi
           cat sha256sums.txt
           sha256sum -c sha256sums.txt
 
