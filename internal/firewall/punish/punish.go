@@ -4,6 +4,7 @@
 //   - Redis: HASH waf:punish:{siteID}，field=IP，value=JSON(Record)
 //   - 限时惩罚由 Record.ExpiresAt 判定，读取时自动过滤过期项（到期即自动解封）
 //   - 永久封禁 Permanent=true 且 ExpiresAt=0
+//
 // 内存实现用于单元测试与 Redis 不可用时的降级参照。
 package punish
 
