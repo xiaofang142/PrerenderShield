@@ -1,0 +1,19 @@
+apiVersion: v2
+name: prerender-shield
+description: Prerender Shield - Enterprise Web Application Middleware
+type: application
+version: 1.0.0
+appVersion: "3.0.0"
+maintainers:
+  - name: PrerenderShield
+    email: myloveisphp@126.com
+keywords:
+  - prerender
+  - waf
+  - security
+  - seo
+  - middleware
+home: https://prerender.websitetool.cn
+sources:
+  - https://github.com/xiaofang142/PrerenderShield
+  - https://gitee.com/xhpmayun/prerender-shield

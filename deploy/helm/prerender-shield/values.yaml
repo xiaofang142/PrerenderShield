@@ -1,0 +1,125 @@
+# 默认配置
+replicaCount: 1
+
+image:
+  repository: prerender-shield/prerender-shield
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podSecurityContext: {}
+securityContext: {}
+
+service:
+  type: ClusterIP
+  apiPort: 9598
+  consolePort: 9597
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: prerender.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 4Gi
+  requests:
+    cpu: 500m
+    memory: 1Gi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Redis 配置
+redis:
+  enabled: true
+  host: ""
+  port: 6379
+  password: ""
+  database: 0
+  # 使用外部Redis时设置
+  external: false
+
+# 应用配置
+config:
+  # 服务器配置
+  server:
+    address: "0.0.0.0"
+    apiPort: 9598
+    consolePort: 9597
+  
+  # 缓存配置
+  cache:
+    type: "redis"
+    memorySize: 1000
+  
+  # 预渲染配置
+  prerender:
+    maxInstances: 3
+    minInstances: 1
+    workerCount: 3
+    timeout: 30
+    cacheTTL: 3600
+  
+  # 监控配置
+  monitoring:
+    enabled: true
+    prometheusPort: 9090
+
+# 持久化配置
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+  annotations: {}
+
+# 健康检查
+healthCheck:
+  enabled: true
+  path: /api/v1/health
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# 资源限制
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+# Pod 中断预算
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# 网络策略
+networkPolicy:
+  enabled: false
+
+# Pod 反亲和性
+podAntiAffinity:
+  enabled: false
+  type: "soft"

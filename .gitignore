@@ -5,7 +5,7 @@
 *.dll
 *.so
 *.dylib
-prerender-shield
+/prerender-shield
 /api
 
 # 依赖包目录
@@ -55,8 +55,8 @@ bin/*/web/
 # 配置文件（如果不需要提交）
 configs/config.yml
 configs/*.local.yml
-config.yml
-config/
+/config.yml
+/config/
 
 # 日志文件
 *.log
@@ -122,3 +122,7 @@ docs/__pycache__/
 /bin/
 .DS_Store
 *.tmp.*
+
+# 测试产物
+web/test-results/
+web/playwright-report/

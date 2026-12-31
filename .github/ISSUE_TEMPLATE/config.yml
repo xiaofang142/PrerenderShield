@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 GitHub Discussions（使用交流与功能讨论）
+    url: https://github.com/xiaofang142/PrerenderShield/discussions
+    about: 部署经验、最佳实践、方案讨论请到这里
+  - name: 🇨🇳 Gitee 仓库与 Issues
+    url: https://gitee.com/xhpmayun/prerender-shield/issues
+    about: 国内镜像仓库，可在此同步反馈问题
+  - name: 🛡️ 安全漏洞（私密报告）
+    url: https://github.com/xiaofang142/PrerenderShield/security/advisories/new
+    about: 安全问题请勿公开反馈，请通过私密漏洞报告或邮件 myloveisphp@126.com
+  - name: 📖 官方文档
+    url: https://prerender.websitetool.cn/
+    about: 安装、配置、API 与运维文档

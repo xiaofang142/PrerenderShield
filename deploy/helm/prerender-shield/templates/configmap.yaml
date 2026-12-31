@@ -1,0 +1,29 @@
+{{- if .Values.config }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "prerender-shield.fullname" . }}-config
+  labels:
+    {{- include "prerender-shield.labels" . | nindent 4 }}
+data:
+  config.yml: |
+    server:
+      address: {{ .Values.config.server.address | default "0.0.0.0" | quote }}
+      api_port: {{ .Values.config.server.apiPort | default 9598 }}
+      console_port: {{ .Values.config.server.consolePort | default 9597 }}
+    
+    cache:
+      type: {{ .Values.config.cache.type | default "redis" | quote }}
+      memory_size: {{ .Values.config.cache.memorySize | default 1000 }}
+    
+    prerender:
+      max_instances: {{ .Values.config.prerender.maxInstances | default 3 }}
+      min_instances: {{ .Values.config.prerender.minInstances | default 1 }}
+      worker_count: {{ .Values.config.prerender.workerCount | default 3 }}
+      timeout: {{ .Values.config.prerender.timeout | default 30 }}
+      cache_ttl: {{ .Values.config.prerender.cacheTTL | default 3600 }}
+    
+    monitoring:
+      enabled: {{ .Values.config.monitoring.enabled | default true }}
+      prometheus_port: {{ .Values.config.monitoring.prometheusPort | default 9090 }}
+{{- end }}
