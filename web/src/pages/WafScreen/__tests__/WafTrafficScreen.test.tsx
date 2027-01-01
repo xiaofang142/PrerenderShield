@@ -103,6 +103,33 @@ describe('WafTrafficScreen', () => {
     expect(screen.getByText(/俄罗斯|Russia/)).toBeInTheDocument()
   })
 
+  it('ignores stale response when range switches (race guard)', async () => {
+    let resolveFirst: (v: unknown) => void = () => {}
+    const firstPromise = new Promise((resolve) => { resolveFirst = resolve })
+    const yesterdayData = {
+      ...overviewData,
+      summary: {
+        requests: { total: 999, prevTotal: 0, prevFullTotal: 0, deltaPercent: 0 },
+        malicious: { total: 9, prevTotal: 0, prevFullTotal: 0, deltaPercent: 0 },
+      },
+      access: { ...overviewData.access, pv: 999 },
+    }
+    mockGetOverview.mockImplementationOnce(() => firstPromise as never)
+    mockGetOverview.mockResolvedValueOnce({ code: 200, message: 'success', data: yesterdayData })
+
+    render(<MemoryRouter><WafTrafficScreen /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: '昨天' }))
+    await waitFor(() => {
+      expect(screen.getAllByText('999').length).toBeGreaterThan(0)
+    })
+
+    // 首次（今天）的慢响应此时才返回，必须被丢弃，不能覆盖昨天的数据
+    resolveFirst({ code: 200, message: 'success', data: overviewData })
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getAllByText('999').length).toBeGreaterThan(0)
+    expect(screen.queryByText('12,345')).not.toBeInTheDocument()
+  })
+
   it('opens custom time modal and applies custom range', async () => {
     mockGetOverview.mockResolvedValue({ code: 200, message: 'success', data: overviewData })
     render(<MemoryRouter><WafTrafficScreen /></MemoryRouter>)

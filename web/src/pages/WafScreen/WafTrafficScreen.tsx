@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { App, DatePicker, Modal, Spin, Tooltip } from 'antd'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
@@ -45,8 +45,11 @@ const WafTrafficScreen: React.FC = () => {
   const [mapMode, setMapMode] = useState<'2d' | '3d'>('2d')
   const [mapScope, setMapScope] = useState<'world' | 'china'>('world')
   const [mapMetric, setMapMetric] = useState<'requests' | 'attacks'>('requests')
+  // 请求序号：忽略乱序返回的旧响应（切换时间范围与定时轮询并发时防止旧数据覆盖新数据）
+  const requestSeq = useRef(0)
 
   const fetchData = useCallback(async (silent = false) => {
+    const seq = ++requestSeq.current
     try {
       if (silent) setRefreshing(true)
       const params: { range: string; start?: string; end?: string } = { range }
@@ -55,16 +58,18 @@ const WafTrafficScreen: React.FC = () => {
         params.end = customRange[1].format('YYYY-MM-DD')
       }
       const res = await screenApi.getOverview(params)
+      if (seq !== requestSeq.current) return
       if (res.code === 200) {
         setData(res.data as OverviewData)
       } else {
         message.error(res.message || t('wafScreen.fetchFailed'))
       }
     } catch (error) {
+      if (seq !== requestSeq.current) return
       console.error('Failed to fetch WAF traffic screen data:', error)
       if (!silent) message.error(t('wafScreen.fetchFailed'))
     } finally {
-      setRefreshing(false)
+      if (seq === requestSeq.current) setRefreshing(false)
     }
   }, [range, customRange, message, t])
 
@@ -560,6 +565,7 @@ const WafTrafficScreen: React.FC = () => {
             value={draftRange}
             allowClear={false}
             format="YYYY-MM-DD"
+            disabledDate={(current) => Boolean(current && current.isAfter(dayjs(), 'day'))}
             onChange={(vals) => {
               if (vals && vals[0] && vals[1]) setDraftRange([vals[0], vals[1]])
             }}

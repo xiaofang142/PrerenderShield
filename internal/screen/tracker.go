@@ -24,6 +24,7 @@ import (
 )
 
 const (
+	maxGeoCache = 4096
 	// KeyHourlyPrefix 每小时聚合统计 hash：total / blocked / bytes
 	KeyHourlyPrefix = "waf:screen:hourly:"
 	// KeyIPsPrefix 每小时独立 IP HyperLogLog
@@ -293,8 +294,6 @@ func (t *Tracker) LookupGeo(ip string) (country, code, city string, lat, lng flo
 		}
 		return "", "", "", 0, 0
 	}
-	// 标记占位，防止同一 IP 并发重复查询
-	t.geoCache[ip] = geoEntry{at: now}
 	t.geoMu.Unlock()
 
 	t.redisMu.RLock()
@@ -304,6 +303,11 @@ func (t *Tracker) LookupGeo(ip string) (country, code, city string, lat, lng flo
 		return "", "", "", 0, 0
 	}
 
+	// 标记占位，防止同一 IP 并发重复查询
+	t.geoMu.Lock()
+	t.setGeoLocked(ip, geoEntry{at: now})
+	t.geoMu.Unlock()
+
 	select {
 	case t.geoSem <- struct{}{}:
 		go func() {
@@ -311,12 +315,12 @@ func (t *Tracker) LookupGeo(ip string) (country, code, city string, lat, lng flo
 			loc, err := resolver.GetLocation(ip)
 			if err != nil || loc == nil || loc.Country == "Local" {
 				t.geoMu.Lock()
-				t.geoCache[ip] = geoEntry{fetched: false, at: time.Now()}
+				t.setGeoLocked(ip, geoEntry{fetched: false, at: time.Now()})
 				t.geoMu.Unlock()
 				return
 			}
 			t.geoMu.Lock()
-			t.geoCache[ip] = geoEntry{
+			t.setGeoLocked(ip, geoEntry{
 				country: loc.Country,
 				code:    loc.CountryCode,
 				city:    loc.City,
@@ -324,7 +328,7 @@ func (t *Tracker) LookupGeo(ip string) (country, code, city string, lat, lng flo
 				lng:     loc.Longitude,
 				fetched: true,
 				at:      time.Now(),
-			}
+			})
 			t.geoMu.Unlock()
 		}()
 	default:
@@ -334,6 +338,22 @@ func (t *Tracker) LookupGeo(ip string) (country, code, city string, lat, lng flo
 		t.geoMu.Unlock()
 	}
 	return "", "", "", 0, 0
+}
+
+// setGeoLocked 写入地理缓存并限制容量（调用方必须持有 geoMu）。
+// 攻击源 IP 数量理论上无上限，缓存达到阈值时批量淘汰约 1/8 最旧条目，避免长期运行内存增长。
+func (t *Tracker) setGeoLocked(ip string, e geoEntry) {
+	if _, exists := t.geoCache[ip]; !exists && len(t.geoCache) >= maxGeoCache {
+		evict := maxGeoCache / 8
+		for k := range t.geoCache {
+			delete(t.geoCache, k)
+			evict--
+			if evict <= 0 {
+				break
+			}
+		}
+	}
+	t.geoCache[ip] = e
 }
 
 // ServerLocation 返回服务器所在位置（用于攻击地图目标点）

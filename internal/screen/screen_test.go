@@ -2,6 +2,7 @@ package screen
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -191,6 +192,21 @@ func TestTrackerLookupGeoPrivate(t *testing.T) {
 	country, code, _, _, _ = tr.LookupGeo("8.8.8.8")
 	if country != "" || code != "" {
 		t.Errorf("expected empty geo without resolver, got %q %q", country, code)
+	}
+}
+
+func TestTrackerGeoCacheBounded(t *testing.T) {
+	tr := NewTracker()
+	for i := 0; i < maxGeoCache+500; i++ {
+		tr.geoMu.Lock()
+		tr.setGeoLocked(fmt.Sprintf("198.51.%d.%d", i/250, i%250), geoEntry{country: "Test", fetched: true})
+		tr.geoMu.Unlock()
+	}
+	tr.geoMu.Lock()
+	n := len(tr.geoCache)
+	tr.geoMu.Unlock()
+	if n == 0 || n > maxGeoCache {
+		t.Errorf("geo cache size=%d want within (0, %d]", n, maxGeoCache)
 	}
 }
 

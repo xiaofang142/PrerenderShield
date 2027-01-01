@@ -104,6 +104,23 @@ describe('WafBigScreen', () => {
     expect(screen.getByText('拦截类型（今日）')).toBeInTheDocument()
   })
 
+  it('updates live QPS from realtime polling', async () => {
+    mockGetBigScreen.mockResolvedValue({ code: 200, message: 'success', data: bigScreenData })
+    mockGetRealtime.mockResolvedValue({
+      code: 200,
+      message: 'success',
+      data: {
+        qps: 9,
+        bandwidth: 2048,
+        points: [{ timestamp: 1, time: '12:00:00', qps: 9, bytes: 2048, requests: 9, blocked: 0 }],
+      },
+    })
+    render(<MemoryRouter><WafBigScreen /></MemoryRouter>)
+    await waitFor(() => {
+      expect(screen.getByText('9/s')).toBeInTheDocument()
+    })
+  })
+
   it('updates refresh interval via settings popover', async () => {
     mockGetBigScreen.mockResolvedValue({ code: 200, message: 'success', data: bigScreenData })
     render(<MemoryRouter><WafBigScreen /></MemoryRouter>)

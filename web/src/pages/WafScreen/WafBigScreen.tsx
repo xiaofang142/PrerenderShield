@@ -40,10 +40,15 @@ const WafBigScreen: React.FC = () => {
   const [live, setLive] = useState<{ qps: number; points: RealtimePoint[] }>({ qps: 0, points: [] })
   const liveRef = useRef(live)
   liveRef.current = live
+  // 请求序号：防止慢响应乱序覆盖最新大屏/实时数据
+  const bigSeqRef = useRef(0)
+  const realtimeSeqRef = useRef(0)
 
   const fetchBigScreen = useCallback(async () => {
+    const seq = ++bigSeqRef.current
     try {
       const res = await screenApi.getBigScreen()
+      if (seq !== bigSeqRef.current) return
       if (res.code === 200) {
         const d = res.data as BigScreenData
         setData(d)
@@ -52,15 +57,18 @@ const WafBigScreen: React.FC = () => {
         }
       }
     } catch (error) {
+      if (seq !== bigSeqRef.current) return
       console.error('Failed to fetch WAF big screen data:', error)
     } finally {
-      setLoading(false)
+      if (seq === bigSeqRef.current) setLoading(false)
     }
   }, [])
 
   const fetchRealtime = useCallback(async () => {
+    const seq = ++realtimeSeqRef.current
     try {
       const res = await screenApi.getRealtime()
+      if (seq !== realtimeSeqRef.current) return
       if (res.code === 200 && res.data) {
         setLive({ qps: Number(res.data.qps || 0), points: (res.data.points || []) as RealtimePoint[] })
       }
@@ -347,8 +355,8 @@ const WafBigScreen: React.FC = () => {
           showEffectOn: 'render',
           rippleEffect: {
             brushType: 'stroke',
-            scale: 3.2,
-            period: animations ? 3 : 100,
+            scale: animations ? 3.2 : 0,
+            period: 3,
             number: 2,
           },
           itemStyle: {
@@ -364,7 +372,7 @@ const WafBigScreen: React.FC = () => {
           coordinateSystem: 'geo',
           zlevel: 3,
           symbolSize: 10,
-          rippleEffect: { brushType: 'stroke', scale: 4, period: animations ? 3.5 : 100, number: 2 },
+          rippleEffect: { brushType: 'stroke', scale: animations ? 4 : 0, period: 3.5, number: 2 },
           itemStyle: { color: '#ffd166', shadowBlur: 18, shadowColor: 'rgba(255,209,102,0.9)' },
           data: targetData,
         },
