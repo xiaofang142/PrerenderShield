@@ -37,7 +37,13 @@ func newMockRedisClientForEngine() *mockRedisClientForEngine {
 func (m *mockRedisClientForEngine) SaveJSON(key string, value interface{}, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.data[key] = value
+	// 模拟真实 Redis 的序列化语义：存 JSON 字节而非共享指针，
+	// 否则调用方并发修改原 map 会与 GetJSON 的序列化产生 data race。
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	m.data[key] = json.RawMessage(raw)
 	return nil
 }
 

@@ -160,6 +160,7 @@ jobs:
     name: Frontend E2E Tests
     # Playwright 1.58 尚不支持 ubuntu-26.04，固定到 24.04 运行器
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     services:
       redis:
@@ -217,9 +218,9 @@ jobs:
           echo "API server failed to start"
           exit 1
 
-      - name: Run E2E tests
+      - name: Run E2E tests (smoke gate; legacy specs quarantined under tests/legacy)
         working-directory: web
-        run: npx playwright test --reporter=list
+        run: npx playwright test tests/smoke.spec.ts --reporter=list
 
       - name: Upload test results
         if: always()

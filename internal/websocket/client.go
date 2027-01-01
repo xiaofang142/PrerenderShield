@@ -115,9 +115,9 @@ func (c *Client) readPump() {
 		if err := json.Unmarshal(message, &msg); err == nil {
 			switch msg.Action {
 			case "subscribe":
-				c.channels[msg.Channel] = true
+				c.Subscribe(msg.Channel)
 			case "unsubscribe":
-				delete(c.channels, msg.Channel)
+				c.Unsubscribe(msg.Channel)
 			}
 		}
 	}

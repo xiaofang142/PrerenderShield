@@ -15,7 +15,30 @@ type Client struct {
 	conn     *websocket.Conn
 	send     chan []byte
 	userID   string
+	chMu     sync.RWMutex    // 保护 channels：readPump 写、Hub 广播读
 	channels map[string]bool // 订阅的频道
+}
+
+// Subscribe 订阅频道（并发安全）
+func (c *Client) Subscribe(channel string) {
+	c.chMu.Lock()
+	c.channels[channel] = true
+	c.chMu.Unlock()
+}
+
+// Unsubscribe 取消订阅频道（并发安全）
+func (c *Client) Unsubscribe(channel string) {
+	c.chMu.Lock()
+	delete(c.channels, channel)
+	c.chMu.Unlock()
+}
+
+// MatchesChannel 判断客户端是否应接收该频道消息：
+// 未订阅任何频道时接收全部（兼容旧行为），否则只接收已订阅频道
+func (c *Client) MatchesChannel(channel string) bool {
+	c.chMu.RLock()
+	defer c.chMu.RUnlock()
+	return len(c.channels) == 0 || c.channels[channel]
 }
 
 // Hub WebSocket 连接管理中心
@@ -90,9 +113,10 @@ func (h *Hub) Run() {
 			// 解析频道：订阅了频道的客户端只收所订阅频道；未订阅任何频道的客户端收全部（兼容旧行为）
 			var raw Message
 			if err := json.Unmarshal(message, &raw); err == nil && raw.Channel != "" {
-				h.mu.RLock()
+				// 需要写锁：慢客户端会从 h.clients 中删除并关闭 send
+				h.mu.Lock()
 				for client := range h.clients {
-					if len(client.channels) > 0 && !client.channels[raw.Channel] {
+					if !client.MatchesChannel(raw.Channel) {
 						continue
 					}
 					select {
@@ -103,10 +127,10 @@ func (h *Hub) Run() {
 						delete(h.clients, client)
 					}
 				}
-				h.mu.RUnlock()
+				h.mu.Unlock()
 			} else {
 				// 无频道消息（如 system）：全员广播
-				h.mu.RLock()
+				h.mu.Lock()
 				for client := range h.clients {
 					select {
 					case client.send <- message:
@@ -115,7 +139,7 @@ func (h *Hub) Run() {
 						delete(h.clients, client)
 					}
 				}
-				h.mu.RUnlock()
+				h.mu.Unlock()
 			}
 		}
 	}
