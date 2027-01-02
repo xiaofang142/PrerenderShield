@@ -150,6 +150,19 @@ export function localizeCountry(name: string, code: string | undefined, lang: st
   return name
 }
 
+/** 转义 ECharts tooltip HTML 片段中的动态值，防止日志/地理字段触发 XSS */
+export function escapeHtml(v: unknown): string {
+  return String(v ?? '').replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&': return '&amp;'
+      case '<': return '&lt;'
+      case '>': return '&gt;'
+      case '"': return '&quot;'
+      default: return '&#39;'
+    }
+  })
+}
+
 export function formatNumber(v: number | null | undefined): string {
   const n = Number(v || 0)
   return n.toLocaleString('en-US')

@@ -28,9 +28,11 @@ import (
 	"prerender-shield/internal/monitoring"
 	"prerender-shield/internal/prerender"
 	"prerender-shield/internal/prerender/botverify"
+	upstreampxy "prerender-shield/internal/proxy"
 	"prerender-shield/internal/redis"
 	"prerender-shield/internal/repository"
 	"prerender-shield/internal/services"
+	"prerender-shield/internal/siteauth"
 )
 
 // Handler 站点处理器，负责处理站点的HTTP请求
@@ -469,6 +471,14 @@ func (h *Handler) CreateSiteHandler(site config.SiteConfig, crawlerLogManager *l
 	// 创建站点级别的Gin路由器
 	siteRouter := gin.Default()
 
+	// 上游负载均衡与健康检查（SL-60/61）：站点启动时创建一次
+	var upstreamBalancer *upstreampxy.Balancer
+	var upstreamProxies sync.Map // backendURL -> *httputil.ReverseProxy
+	if site.Mode == "proxy" {
+		upstreamBalancer = upstreampxy.NewBalancer(site.Proxy)
+		upstreamBalancer.StartHealthCheck()
+	}
+
 	// 创建 WAF 防火墙引擎
 	var siteWafEngine *firewall.Engine
 	if h.firewallManager != nil && site.Firewall.Enabled {
@@ -518,6 +528,8 @@ func (h *Handler) CreateSiteHandler(site config.SiteConfig, crawlerLogManager *l
 			ThreatIntelConfig:  tiCfg,
 			RedisClient:        h.redisClient.GetRawClient(),
 			FailStrategy:       firewall.FailClosed,
+			SemanticDisabled:   site.Firewall.Semantic.Disabled,
+			StrictRules:        site.Firewall.RulePack.Strict,
 		}
 		engine, err := firewall.NewEngine(site.ID, wafConfig)
 		if err == nil {
@@ -539,8 +551,21 @@ func (h *Handler) CreateSiteHandler(site config.SiteConfig, crawlerLogManager *l
 	// 大屏指标采集中间件 - 必须位于 WAF 之前，保证放行/拦截请求都能被统计
 	siteRouter.Use(middleware.ScreenMetricsMiddleware(site.ID))
 
+	// 可信代理处理（SL-68）：清理不可信来源的转发头，防止伪造 IP
+	siteRouter.Use(middleware.TrustedProxyMiddleware())
+
+	// 等候室（SL-17）：并发超过阈值时排队泄洪，位于 WAF 之前
+	siteRouter.Use(middleware.WaitRoomMiddleware(site, h.wafRepo))
+
 	// WAF中间件 - 最先执行，保护后续处理
 	siteRouter.Use(middleware.WafMiddleware(site, h.wafRepo, h.redisClient, h.geoIP, siteWafEngine, h.logWriter))
+
+	// 站点访问认证（SL-30~41）：WAF 之后、业务/渲染之前；未启用或无 Redis 时自动放行
+	if h.redisClient != nil && h.redisClient.GetRawClient() != nil {
+		saStore := siteauth.NewRedisStore(h.redisClient.GetRawClient())
+		siteauth.SetCallbackStore(saStore)
+		siteRouter.Use(siteauth.Middleware(site.ID, saStore))
+	}
 
 	// 爬虫检测中间件 - 第一个执行，确保爬虫请求得到正确处理
 	siteRouter.Use(func(c *gin.Context) {
@@ -672,7 +697,22 @@ func (h *Handler) CreateSiteHandler(site config.SiteConfig, crawlerLogManager *l
 		switch site.Mode {
 		case "proxy":
 			// 代理已有应用模式：将请求转发到上游服务
-			proxyURL, err := url.Parse(site.Proxy.TargetURL)
+			target := site.Proxy.TargetURL
+			var release func()
+			if upstreamBalancer != nil {
+				picked, rel := upstreamBalancer.Pick(c.ClientIP())
+				release = rel
+				if picked == "" {
+					c.JSON(http.StatusServiceUnavailable, gin.H{"code": 503, "message": "No healthy upstream backend"})
+					c.Abort()
+					return
+				}
+				target = picked
+			}
+			if release != nil {
+				defer release()
+			}
+			proxyURL, err := url.Parse(target)
 			if err != nil {
 				lang := getLanguageFromRequest(c)
 				c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18n.T(lang, "error.invalid_request")})
@@ -680,8 +720,13 @@ func (h *Handler) CreateSiteHandler(site config.SiteConfig, crawlerLogManager *l
 				c.Abort()
 				return
 			}
-
-			proxy := httputil.NewSingleHostReverseProxy(proxyURL)
+			var proxy *httputil.ReverseProxy
+			if cached, ok := upstreamProxies.Load(target); ok {
+				proxy = cached.(*httputil.ReverseProxy)
+			} else {
+				proxy = httputil.NewSingleHostReverseProxy(proxyURL)
+				upstreamProxies.Store(target, proxy)
+			}
 			proxy.ServeHTTP(c.Writer, c.Request)
 			monitor.RecordRequest(c.Request.Method, c.Request.URL.Path, http.StatusOK, time.Since(startTime))
 			c.Abort()

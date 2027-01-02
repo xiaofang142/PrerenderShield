@@ -16,8 +16,8 @@ import BaseChart from '../../components/charts/BaseChart'
 import type { EChartsOption } from 'echarts'
 import { screenApi } from '../../services/api'
 import { usePolling } from '../../lib/prerender-utils'
-import { useMapsReady, normalizeWorldName, formatNumber, formatRate, formatDurationRate, formatBytes } from './mapUtils'
-import type { OverviewData, TrafficPoint } from './types'
+import { useMapsReady, normalizeWorldName, formatNumber, formatRate, formatDurationRate, formatBytes, escapeHtml } from './mapUtils'
+import type { OverviewData, RealtimePoint, TrafficPoint } from './types'
 import './wafScreen.css'
 
 const { RangePicker } = DatePicker
@@ -47,6 +47,26 @@ const WafTrafficScreen: React.FC = () => {
   const [mapMetric, setMapMetric] = useState<'requests' | 'attacks'>('requests')
   // 请求序号：忽略乱序返回的旧响应（切换时间范围与定时轮询并发时防止旧数据覆盖新数据）
   const requestSeq = useRef(0)
+  const realtimeSeq = useRef(0)
+  // 秒级实时指标：与态势大屏一致 1s 轮询，避免 5s 轮询导致“实时 QPS/流量”跳动迟滞
+  const [liveRealtime, setLiveRealtime] = useState<{ qps: number; bandwidth: number; points: RealtimePoint[] } | null>(null)
+
+  const fetchRealtime = useCallback(async () => {
+    const seq = ++realtimeSeq.current
+    try {
+      const res = await screenApi.getRealtime()
+      if (seq !== realtimeSeq.current) return
+      if (res && res.code === 200 && res.data) {
+        setLiveRealtime({
+          qps: Number(res.data.qps || 0),
+          bandwidth: Number(res.data.bandwidth || 0),
+          points: (res.data.points || []) as RealtimePoint[],
+        })
+      }
+    } catch {
+      // 实时接口异常时回退到 overview 响应中的快照，不弹错误打断用户
+    }
+  }, [])
 
   const fetchData = useCallback(async (silent = false) => {
     const seq = ++requestSeq.current
@@ -78,6 +98,7 @@ const WafTrafficScreen: React.FC = () => {
   }, [range, customRange, fetchData])
 
   usePolling(() => fetchData(true), { interval: 5000, immediate: false })
+  usePolling(() => fetchRealtime(), { interval: 1000, immediate: true })
 
   const applyCustomRange = () => {
     if (!draftRange || !draftRange[0] || !draftRange[1]) {
@@ -94,8 +115,14 @@ const WafTrafficScreen: React.FC = () => {
   const access = data?.access
 
   // ─── 实时 QPS 小图 ───
-  const qpsPoints = useMemo(() => (realtime?.qps.points || []).slice(-10), [realtime])
-  const bwPoints = useMemo(() => (realtime?.bandwidth.points || []).slice(-10), [realtime])
+  const rtQps = liveRealtime?.qps ?? realtime?.qps.current ?? 0
+  const rtBandwidth = liveRealtime?.bandwidth ?? realtime?.bandwidth.current ?? 0
+  const rtPoints = useMemo<RealtimePoint[]>(() => {
+    if (liveRealtime?.points?.length) return liveRealtime.points
+    return realtime?.qps.points || []
+  }, [liveRealtime, realtime])
+  const qpsPoints = useMemo(() => rtPoints.slice(-10), [rtPoints])
+  const bwPoints = useMemo(() => rtPoints.slice(-10), [rtPoints])
 
   const buildMiniOption = (points: typeof qpsPoints, values: number[], color: string): EChartsOption => {
     const maxVal = Math.max(1, ...values)
@@ -107,7 +134,7 @@ const WafTrafficScreen: React.FC = () => {
         confine: true,
         formatter: (params: any) => {
           const p = Array.isArray(params) ? params[0] : params
-          return `${p.axisValue}<br/>${p.marker}${p.value}`
+          return `${escapeHtml(p.axisValue)}<br/>${p.marker}${escapeHtml(p.value)}`
         },
       },
       xAxis: {
@@ -163,7 +190,7 @@ const WafTrafficScreen: React.FC = () => {
       const p = trafficSeries[idx]
       if (!p) return ''
       return [
-        `<div style="font-weight:600;margin-bottom:4px">${p.time}</div>`,
+        `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(p.time)}</div>`,
         `<div>总请求：<b>${formatNumber(p.total)}</b></div>`,
         `<div>滤后：<b>${formatNumber(p.filtered)}</b></div>`,
         `<div>流量：<b>${formatBytes(p.bytes).value} ${formatBytes(p.bytes).unit}</b></div>`,
@@ -272,8 +299,9 @@ const WafTrafficScreen: React.FC = () => {
         confine: true,
         formatter: (params: any) => {
           const v = Array.isArray(params.value) ? params.value[1] : params.value
-          if (v === undefined || v === null || v === 0) return `${params.name}<br/>${t('wafScreen.noData')}`
-          return `${params.name}<br/>${mapMetric === 'requests' ? t('wafScreen.requests') : t('wafScreen.attacks')}：<b>${formatNumber(v)}</b>`
+          const safeName = escapeHtml(params.name)
+          if (v === undefined || v === null || v === 0) return `${safeName}<br/>${t('wafScreen.noData')}`
+          return `${safeName}<br/>${mapMetric === 'requests' ? t('wafScreen.requests') : t('wafScreen.attacks')}：<b>${formatNumber(v)}</b>`
         },
       },
       visualMap: {
@@ -397,7 +425,7 @@ const WafTrafficScreen: React.FC = () => {
             <div className="wts-mini-title">
               <LineChartOutlined />
               <span>{t('wafScreen.realtimeQps')}:</span>
-              <span className="wts-mini-value">{formatDurationRate(realtime?.qps.current || 0)}/s</span>
+              <span className="wts-mini-value">{formatDurationRate(rtQps)}/s</span>
             </div>
             <div className="wts-mini-chart">
               {data ? <BaseChart option={qpsOption} height={132} /> : null}
@@ -410,7 +438,7 @@ const WafTrafficScreen: React.FC = () => {
               <span>{t('wafScreen.realtimeTraffic')}:</span>
               <span className="wts-mini-value">
                 {(() => {
-                  const r = formatRate(realtime?.bandwidth.current || 0)
+                  const r = formatRate(rtBandwidth)
                   return `${r.value} ${r.unit}`
                 })()}
               </span>
@@ -623,9 +651,9 @@ const WafTrafficScreen: React.FC = () => {
                 pv: formatNumber(aiSummary.access?.pv || 0),
                 uv: formatNumber(aiSummary.access?.uv || 0),
                 ip: formatNumber(aiSummary.access?.ip || 0),
-                qps: formatDurationRate(realtime?.qps.current || 0),
+                qps: formatDurationRate(rtQps),
                 traffic: (() => {
-                  const r = formatRate(realtime?.bandwidth.current || 0)
+                  const r = formatRate(rtBandwidth)
                   return `${r.value} ${r.unit}`
                 })(),
               })}

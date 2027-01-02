@@ -22,6 +22,9 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 
 			// 用户退出登录
 			authGroup.POST("/logout", controllers.AuthController.Logout)
+
+			// 登录验证码（SL-84）：连续失败后登录需应答算术题
+			authGroup.GET("/captcha", controllers.AuthController.GetLoginCaptcha)
 		}
 
 		// 系统相关 API - 不需要 JWT 验证
@@ -56,6 +59,11 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 		// 需要 JWT 验证的 API 组
 		protectedGroup := apiGroup.Group("")
 		protectedGroup.Use(auth.JWTAuthMiddleware(jwtManager, apiTokenProvider))
+		// RBAC（SL-82）与操作审计（SL-83）：所有受保护接口写操作自动记录
+		protectedGroup.Use(auth.RBACMiddleware())
+		if controllers.AuditController != nil {
+			protectedGroup.Use(controllers.AuditController.Middleware())
+		}
 		{
 			// 系统配置 API
 			protectedGroup.GET("/system/config", controllers.SystemController.GetSystemConfig)
@@ -65,6 +73,39 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 			protectedGroup.POST("/system/backup", controllers.SystemController.BackupConfig)
 			protectedGroup.POST("/system/restore", controllers.SystemController.RestoreConfig)
 			protectedGroup.GET("/system/backups", controllers.SystemController.ListBackups)
+
+			// 主从配置同步（SL-63）：导出 / 导入 / 版本比对
+			protectedGroup.GET("/system/sync/export", controllers.SyncController.ExportConfig)
+			protectedGroup.POST("/system/sync/import", controllers.SyncController.ImportConfig)
+			protectedGroup.GET("/system/sync/version", controllers.SyncController.ConfigVersion)
+
+			// 出站代理（SL-91）
+			protectedGroup.GET("/system/outbound-proxy", controllers.SystemController.GetOutboundProxy)
+			protectedGroup.PUT("/system/outbound-proxy", controllers.SystemController.UpdateOutboundProxy)
+
+			// 用户与 RBAC 管理（SL-81/82）
+			protectedGroup.GET("/users", controllers.AuthController.ListUsers)
+			protectedGroup.POST("/users", controllers.AuthController.CreateUser)
+			protectedGroup.PUT("/users/:id", controllers.AuthController.UpdateUser)
+			protectedGroup.DELETE("/users/:id", controllers.AuthController.DeleteUser)
+
+			// 分级 API Token 与 OpenAPI 规范（SL-86）
+			protectedGroup.GET("/system/api-tokens", controllers.TokenController.List)
+			protectedGroup.POST("/system/api-tokens", controllers.TokenController.Create)
+			protectedGroup.DELETE("/system/api-tokens/:id", controllers.TokenController.Delete)
+			apiGroup.GET("/openapi.json", controllers.TokenController.OpenAPI)
+
+			// 管理员操作日志与合规审计（SL-83/94）
+			protectedGroup.GET("/system/audit-logs", controllers.AuditController.ListAuditLogs)
+			protectedGroup.GET("/system/audit-logs/export", controllers.AuditController.ExportAuditLogs)
+
+			// 防护报告与周报/月报（SL-73/74）
+			protectedGroup.GET("/reports/types", controllers.ReportController.Types)
+			protectedGroup.GET("/reports", controllers.ReportController.Generate)
+			protectedGroup.GET("/reports/periodic", controllers.ReportController.Periodic)
+
+			// MCP 服务（SL-87）
+			protectedGroup.POST("/mcp", controllers.MCPController.Handle)
 
 			// 修改密码
 			protectedGroup.POST("/auth/change-password", controllers.AuthController.ChangePassword)
@@ -84,6 +125,8 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 			protectedGroup.GET("/waf/screen/overview", controllers.ScreenController.GetOverview)
 			protectedGroup.GET("/waf/screen/bigscreen", controllers.ScreenController.GetBigScreen)
 			protectedGroup.GET("/waf/screen/realtime", controllers.ScreenController.GetRealtime)
+			protectedGroup.GET("/waf/screen/dimensions", controllers.ScreenController.GetDimensions)
+			protectedGroup.GET("/waf/screen/events", controllers.ScreenController.GetEvents)
 
 			// 监控 API
 			protectedGroup.GET("/monitoring/stats", controllers.MonitoringController.GetStats)
@@ -105,7 +148,22 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 			// 防火墙规则 API
 			protectedGroup.GET("/firewall/rules", controllers.MonitoringController.GetFirewallRules)
 			protectedGroup.POST("/firewall/rules", controllers.MonitoringController.SaveFirewallRules)
+			protectedGroup.GET("/firewall/rules/export", controllers.MonitoringController.ExportFirewallRules)
+			protectedGroup.POST("/firewall/rules/import", controllers.MonitoringController.ImportFirewallRules)
 			protectedGroup.DELETE("/firewall/rules/:id", controllers.MonitoringController.DeleteFirewallRule)
+
+			// 规则包（SL-04/05/09）：查看 / 保存 / 在线更新 / 清除
+			protectedGroup.GET("/firewall/rulepack", controllers.FirewallController.GetRulePack)
+			protectedGroup.PUT("/firewall/rulepack", controllers.FirewallController.SaveRulePack)
+			protectedGroup.POST("/firewall/rulepack/update", controllers.FirewallController.UpdateRulePack)
+			protectedGroup.DELETE("/firewall/rulepack", controllers.FirewallController.DeleteRulePack)
+
+			// IP 组（SL-44）：查看 / 保存
+			protectedGroup.GET("/firewall/ip-groups", controllers.FirewallController.GetIPGroups)
+			protectedGroup.PUT("/firewall/ip-groups", controllers.FirewallController.SaveIPGroups)
+
+			// 黑白名单日志（SL-45）
+			protectedGroup.GET("/firewall/blacklist/logs", controllers.FirewallController.GetBlacklistLogs)
 
 			// 访问日志 API
 			protectedGroup.GET("/logs", controllers.FirewallController.GetAccessLogs)
@@ -179,6 +237,18 @@ func RegisterAllRoutes(ginRouter *gin.Engine, controllers *Controllers, jwtManag
 				// WAF Configuration
 				sitesGroup.GET("/:id/waf", controllers.FirewallController.GetWafConfig)
 				sitesGroup.PUT("/:id/waf", controllers.FirewallController.UpdateWafConfig)
+
+				// 站点访问认证（SL-30~41）
+				sitesGroup.GET("/:id/siteauth", controllers.SiteAuthController.GetConfig)
+				sitesGroup.PUT("/:id/siteauth", controllers.SiteAuthController.UpdateConfig)
+				sitesGroup.GET("/:id/siteauth/visitors", controllers.SiteAuthController.ListVisitors)
+				sitesGroup.POST("/:id/siteauth/visitors", controllers.SiteAuthController.CreateVisitor)
+				sitesGroup.POST("/:id/siteauth/visitors/:username/approve", controllers.SiteAuthController.ApproveVisitor)
+				sitesGroup.POST("/:id/siteauth/visitors/:username/reject", controllers.SiteAuthController.RejectVisitor)
+				sitesGroup.POST("/:id/siteauth/visitors/:username/password", controllers.SiteAuthController.ResetPassword)
+				sitesGroup.POST("/:id/siteauth/visitors/:username/totp", controllers.SiteAuthController.EnableTOTP)
+				sitesGroup.DELETE("/:id/siteauth/visitors/:username", controllers.SiteAuthController.DeleteVisitor)
+				sitesGroup.POST("/:id/siteauth/verify", controllers.SiteAuthController.Verify)
 
 				// Independent Config Updates
 				sitesGroup.PUT("/:id/prerender", controllers.SitesController.UpdateSitePrerenderConfig)

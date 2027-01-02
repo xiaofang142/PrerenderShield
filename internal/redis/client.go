@@ -1061,3 +1061,14 @@ func (c *Client) SaveSystemConfig(config map[string]interface{}) error {
 	}
 	return c.Set(key, string(data), 0)
 }
+
+// DeleteUser 删除用户及其用户名索引（SL-81）
+func (c *Client) DeleteUser(userID, username string) error {
+	if err := c.Del(fmt.Sprintf("user:%s", userID)); err != nil {
+		return err
+	}
+	if username != "" {
+		return c.Del(fmt.Sprintf("username:%s", username))
+	}
+	return nil
+}

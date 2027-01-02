@@ -5,6 +5,41 @@ All notable changes to Prerender Shield will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2027-01-02
+
+### Added（批次 A：WAF 检测与拦截核心）
+- 语义分析检测器接入默认检测链；站点级开关与观察强度（`ext.semantic`，默认启用，low=仅观察）
+- 规则包（`internal/firewall/rulepack`）：内置加强规则 15 条（Log4Shell/Spring4Shell/Struts OGNL/WebShell/CRLF 等）、版本化、HMAC-SHA256 签名；`GET/PUT/DELETE /api/v1/firewall/rulepack`、`POST /api/v1/firewall/rulepack/update`（在线拉取/离线导入）
+- 自定义规则升级（SL-08/09）：多条件组 AND/OR、`prefix/exists` 算子、`url/method/cookie/ja4/asn/ip_group/country` 字段、动作 block/log/challenge/redirect、优先级排序、Redis 命中计数；`GET /firewall/rules/export`、`POST /firewall/rules/import`
+- 检测强度档位（`ext.performance.strength`，low 仅 critical）
+- 高级限频（SL-16）：路径/方法/UA/IP 组 + Session（cookie/header/query）维度、白名单组、仅封禁 URL、窗口 ≤1800s
+- 等候室（SL-17）：并发超限返回 503 + Retry-After 自动刷新页 + 租约释放
+- 高频错误限制（SL-18）：响应 4xx/5xx 窗口计数达阈值自动封禁
+- 慢速攻击防护（SL-19）：站点 HTTP 服务 ReadHeaderTimeout/ReadTimeout 配置
+- 人机验证增强（SL-20/22/29）：JS PoW / Cookie 挑战 / 数学验证码；条件挑战与反向豁免；挑战页标题/提示/主题自定义
+- 请求防重放（SL-23）：时间戳 + nonce 一次性 + HMAC 签名
+- JA4 指纹（SL-27/28）：解析器、ClientHello 推导、`X-JA4`、TLS 监听采集、恶意前缀黑名单
+- 多维访问控制（SL-42/43/44/45）：IP/CIDR/URL/JA4/ASN/国家/IP 组；IP 组存储与内置搜索引擎组；`GET/PUT /firewall/ip-groups`；黑白名单日志 `GET /firewall/blacklist/logs`
+- 上游健康检查与负载均衡（SL-60/61）：round_robin / least_conn / ip_hash + 主动探测摘除恢复
+- 主从配置同步（SL-63）：`GET /system/sync/export`、`POST /system/sync/import`（版本校验）、`GET /system/sync/version`
+- 可信代理与 PROXY protocol v1（SL-68）：可信代理校验中间件 + 监听包装
+- SSL 合规（SL-78）：最低 TLS 版本与密码套件白名单
+- 自定义拦截页渲染（SL-79）：配置 HTML 模板时渲染并转义占位符
+
+### Added（批次 C：平台化与可运维）
+- 流量维度统计（SL-70）与安全事件流（SL-72）：`GET /waf/screen/dimensions`、`GET /waf/screen/events`
+- 防护报告 4 类 + HTML 导出（SL-73）：`GET /reports`、`GET /reports/types`
+- 周报/月报（SL-74）：周期生成、Redis 去重、Webhook 推送、定时运行；`GET /reports/periodic`；YAML `reports`
+- 站点分组/排序/图标字段（SL-75）
+- Syslog 外推（SL-76）：RFC5424 + UDP/TCP；YAML `syslog`
+- 多用户管理（SL-81）、RBAC 三角色（SL-82）、操作审计中间件（SL-83）、登录验证码（SL-84）
+- 分级 API Token（read/ops/admin）与 OpenAPI 3.0.3 规范（SL-86）：`/system/api-tokens`、`/openapi.json`
+- MCP JSON-RPC 服务（SL-87）：`POST /api/v1/mcp`
+- 告警事件类型与频率分档（SL-89）：`event_types`、`frequency_min`、`EventThrottle`
+- 出站代理配置（SL-91）：`GET/PUT /system/outbound-proxy`、YAML `app.outbound_proxy`
+- 网页防篡改自动恢复（SL-93）：备份加自动回滚 + 告警 restored 标记
+- 审计日志导出（SL-94）：`GET /system/audit-logs/export?format=csv|json`
+
 ## [3.2.0] - 2026-12-31
 
 ### Added

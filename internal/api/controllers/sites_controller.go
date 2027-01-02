@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -323,7 +324,7 @@ func (c *SitesController) GetSites(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": "success",
-		"data":    currentConfig.Sites,
+		"data":    sortSites(currentConfig.Sites),
 	})
 }
 
@@ -757,3 +758,18 @@ func (c *SitesController) StopSite(ctx *gin.Context) {
 // ExtractFile 解压文件
 // DeleteStaticFile 删除静态资源文件
 // BatchDeleteStaticFiles 批量删除静态资源文件
+
+// sortSites 站点分组/排序（SL-75）：先按 Group、再按 Order（小在前）、最后按 Name
+func sortSites(sites []config.SiteConfig) []config.SiteConfig {
+	out := append([]config.SiteConfig(nil), sites...)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Group != out[j].Group {
+			return out[i].Group < out[j].Group
+		}
+		if out[i].Order != out[j].Order {
+			return out[i].Order < out[j].Order
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}

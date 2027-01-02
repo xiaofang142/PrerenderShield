@@ -9,19 +9,38 @@ import (
 	"sync"
 	"time"
 
+	"net"
+
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/logging"
 	"prerender-shield/internal/monitoring"
+	"prerender-shield/internal/netutil/proxyproto"
 	"prerender-shield/internal/ssl"
 )
 
 // Manager 站点服务器管理器
 
 type Manager struct {
-	mu          sync.RWMutex
-	siteServers map[string]*http.Server
-	sslManager  ssl.Manager
-	monitor     *monitoring.Monitor
+	mu             sync.RWMutex
+	siteServers    map[string]*http.Server
+	sslManager     ssl.Manager
+	monitor        *monitoring.Monitor
+	proxyProtocol  bool
+	trustedProxies []string
+}
+
+// SetProxyProtocol 配置 PROXY protocol v1 与可信代理列表（SL-68）
+func (m *Manager) SetProxyProtocol(enabled bool, trusted []string) {
+	m.proxyProtocol = enabled
+	m.trustedProxies = append([]string(nil), trusted...)
+}
+
+func (m *Manager) wrapListener(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return &proxyproto.Listener{Listener: ln, Enabled: m.proxyProtocol, TrustedProxies: m.trustedProxies}, nil
 }
 
 // NewManager 创建站点服务器管理器实例
@@ -50,13 +69,19 @@ func (m *Manager) startHTTPServer(site config.SiteConfig, serverAddress string, 
 		Addr:    siteAddr,
 		Handler: handler,
 	}
+	ApplySlowAttackTimeouts(site, siteServer)
 
 	m.mu.Lock()
 	m.siteServers[site.ID] = siteServer
 	m.mu.Unlock()
 
 	go func() {
-		if err := siteServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		ln, err := m.wrapListener(siteAddr)
+		if err != nil {
+			logging.DefaultLogger.Fatal("站点 %s(%s) 启动失败: %v", site.Name, site.ID, err)
+			return
+		}
+		if err := siteServer.Serve(ln); err != nil && err != http.ErrServerClosed {
 			logging.DefaultLogger.Fatal("站点 %s(%s) 启动失败: %v", site.Name, site.ID, err)
 		}
 	}()
@@ -77,10 +102,10 @@ func (m *Manager) startTLSServer(site config.SiteConfig, serverAddress string, h
 			m.startHTTPServer(site, serverAddress, handler)
 			return
 		}
-		tlsConfig = &tls.Config{
+		tlsConfig = ApplySiteTLS(site, &tls.Config{
 			Certificates: []tls.Certificate{cert},
 			MinVersion:   tls.VersionTLS12,
-		}
+		})
 	} else if m.sslManager != nil {
 		// Try to get certificate from SSL manager
 		cert, err := m.getSSLCertForSite(site)
@@ -89,10 +114,10 @@ func (m *Manager) startTLSServer(site config.SiteConfig, serverAddress string, h
 			m.startHTTPServer(site, serverAddress, handler)
 			return
 		}
-		tlsConfig = &tls.Config{
+		tlsConfig = ApplySiteTLS(site, &tls.Config{
 			Certificates: []tls.Certificate{*cert},
 			MinVersion:   tls.VersionTLS12,
-		}
+		})
 	} else {
 		logging.DefaultLogger.Warn("SSL enabled but no certificate source for site %s. Starting HTTP only.", site.ID)
 		m.startHTTPServer(site, serverAddress, handler)
@@ -106,11 +131,17 @@ func (m *Manager) startTLSServer(site config.SiteConfig, serverAddress string, h
 		Handler:   handler,
 		TLSConfig: tlsConfig,
 	}
+	ApplySlowAttackTimeouts(site, httpsServer)
 
 	m.siteServers[site.ID] = httpsServer
 
 	go func() {
-		if err := httpsServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+		ln, err := m.wrapListener(httpsAddr)
+		if err != nil {
+			logging.DefaultLogger.Fatal("站点 %s(%s) HTTPS 启动失败: %v", site.Name, site.ID, err)
+			return
+		}
+		if err := httpsServer.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
 			logging.DefaultLogger.Fatal("站点 %s(%s) HTTPS 启动失败: %v", site.Name, site.ID, err)
 		}
 	}()

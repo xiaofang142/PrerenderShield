@@ -6,14 +6,17 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/firewall/types"
+	"prerender-shield/internal/logging"
 )
 
 // FileIntegrityDetector 文件完整性检测器
@@ -25,6 +28,8 @@ type FileIntegrityDetector struct {
 	enabled       bool                // 是否启用
 	hashAlgorithm string              // 哈希算法
 	threatsChan   chan []types.Threat // 威胁检测结果通道
+	backupDir     string              // 篡改备份目录（SL-93）
+	autoRestore   bool                // 发现篡改时自动恢复（SL-93）
 }
 
 // NewFileIntegrityDetector 创建新的文件完整性检测器
@@ -43,6 +48,10 @@ func NewFileIntegrityDetector(staticDir string, fileIntegrityConfig *config.File
 		checkInterval = 300 * time.Second
 	}
 
+	backupDir := fileIntegrityConfig.BackupDir
+	if backupDir == "" {
+		backupDir = filepath.Join(staticDir, ".tamper-backup")
+	}
 	d := &FileIntegrityDetector{
 		fileHashes:    make(map[string]string),
 		checkInterval: checkInterval,
@@ -50,6 +59,8 @@ func NewFileIntegrityDetector(staticDir string, fileIntegrityConfig *config.File
 		enabled:       fileIntegrityConfig.Enabled,
 		hashAlgorithm: fileIntegrityConfig.HashAlgorithm,
 		threatsChan:   make(chan []types.Threat, 10),
+		backupDir:     backupDir,
+		autoRestore:   fileIntegrityConfig.AutoRestore,
 	}
 
 	// 只有启用时才初始化和启动检查
@@ -111,6 +122,9 @@ func (d *FileIntegrityDetector) initFileHashes() {
 				hash, err := d.calculateFileHash(path)
 				if err == nil {
 					d.fileHashes[path] = hash
+					if d.autoRestore {
+						d.backupFile(path)
+					}
 				}
 			}
 
@@ -164,6 +178,13 @@ func (d *FileIntegrityDetector) checkFileIntegrity() {
 
 		// 比较哈希值
 		if currentHash != oldHash {
+			restored := false
+			if d.autoRestore {
+				if err := d.restoreFile(path, oldHash); err == nil {
+					restored = true
+					logging.DefaultLogger.Warn("[FileIntegrity] tampered file restored from backup: %s", path)
+				}
+			}
 			// 文件被篡改
 			threats = append(threats, types.Threat{
 				Type:     "file_integrity",
@@ -176,12 +197,17 @@ func (d *FileIntegrityDetector) checkFileIntegrity() {
 					"current_hash": currentHash,
 					"detector":     d.Name(),
 					"algorithm":    d.hashAlgorithm,
+					"restored":     restored,
 				},
 			})
 
-			// 更新哈希值
+			// 更新哈希值（自动恢复成功则恢复为原哈希）
 			d.mutex.Lock()
-			d.fileHashes[path] = currentHash
+			if restored {
+				d.fileHashes[path] = oldHash
+			} else {
+				d.fileHashes[path] = currentHash
+			}
 			d.mutex.Unlock()
 		}
 	}
@@ -264,4 +290,48 @@ func (d *FileIntegrityDetector) calculateFileHash(path string) (string, error) {
 	}
 
 	return hex.EncodeToString(hash[:]), nil
+}
+
+// backupFile 备份静态文件到备份目录（SL-93；保持相对目录结构）
+func (d *FileIntegrityDetector) backupFile(path string) {
+	if d.backupDir == "" {
+		return
+	}
+	rel, err := filepath.Rel(d.staticDir, path)
+	if err != nil || strings.HasPrefix(rel, "..") || strings.HasPrefix(rel, ".tamper-backup") {
+		return
+	}
+	dst := filepath.Join(d.backupDir, rel)
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(dst, data, 0o644)
+}
+
+// restoreFile 从备份恢复被篡改文件，并校验恢复后的哈希与基线一致（SL-93）
+func (d *FileIntegrityDetector) restoreFile(path, expectedHash string) error {
+	rel, err := filepath.Rel(d.staticDir, path)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return fmt.Errorf("invalid path")
+	}
+	src := filepath.Join(d.backupDir, rel)
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	got, err := d.calculateFileHash(path)
+	if err != nil {
+		return err
+	}
+	if got != expectedHash {
+		return fmt.Errorf("restored content hash mismatch")
+	}
+	return nil
 }

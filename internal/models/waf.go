@@ -2,6 +2,8 @@ package models
 
 import (
 	"time"
+
+	"prerender-shield/internal/wafconf"
 )
 
 // WafConfig represents the firewall configuration for a site
@@ -19,13 +21,15 @@ type WafConfig struct {
 	// RedirectURL 动作=redirect 时的跳转目标
 	RedirectURL string `json:"redirect_url,omitempty"`
 	// IP 处罚策略（WAF-05）：窗口内多次命中自动限时/永久封禁
-	PunishEnabled    bool      `json:"punish_enabled,omitempty"`
-	PunishThreshold  int       `json:"punish_threshold,omitempty"`
-	PunishWindowSec  int       `json:"punish_window_sec,omitempty"`
-	PunishBanSeconds int       `json:"punish_ban_seconds,omitempty"`
-	PunishPermanent  bool      `json:"punish_permanent,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	PunishEnabled    bool `json:"punish_enabled,omitempty"`
+	PunishThreshold  int  `json:"punish_threshold,omitempty"`
+	PunishWindowSec  int  `json:"punish_window_sec,omitempty"`
+	PunishBanSeconds int  `json:"punish_ban_seconds,omitempty"`
+	PunishPermanent  bool `json:"punish_permanent,omitempty"`
+	// Ext 站点级扩展防护配置（语义/访问控制/IP 组/JA4/挑战/限频/等候室/错误限制/规则包）
+	Ext       *wafconf.ExtConfig `json:"ext,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
+	UpdatedAt time.Time          `json:"updated_at"`
 
 	// Relations
 	BlockedCountries []BlockedCountry `json:"blocked_countries,omitempty"`
@@ -71,6 +75,9 @@ type AccessLog struct {
 	Action      string    `json:"action"` // allow, block, captcha
 	RuleID      string    `json:"rule_id"`
 	Reason      string    `json:"reason"`
+	RiskScore   int       `json:"risk_score,omitempty"`
+	JA4         string    `json:"ja4,omitempty"`
+	Payload     string    `json:"payload,omitempty"`
 	IsCleaned   bool      `json:"is_cleaned"`
 	CreatedAt   time.Time `json:"created_at"`
 }

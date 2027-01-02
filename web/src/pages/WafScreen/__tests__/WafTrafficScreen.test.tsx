@@ -103,6 +103,24 @@ describe('WafTrafficScreen', () => {
     expect(screen.getByText(/俄罗斯|Russia/)).toBeInTheDocument()
   })
 
+  it('updates live QPS and bandwidth from 1s realtime polling', async () => {
+    mockGetOverview.mockResolvedValue({ code: 200, message: 'success', data: overviewData })
+    vi.mocked(screenApi.getRealtime).mockResolvedValue({
+      code: 200,
+      message: 'success',
+      data: {
+        qps: 5,
+        bandwidth: 2048,
+        points: [{ timestamp: 1, time: '12:00:00', qps: 5, bytes: 2048, requests: 5, blocked: 0 }],
+      },
+    } as never)
+    render(<MemoryRouter><WafTrafficScreen /></MemoryRouter>)
+    await waitFor(() => {
+      expect(screen.getByText('5/s')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/2\.0 KB\/s/)).toBeInTheDocument()
+  })
+
   it('ignores stale response when range switches (race guard)', async () => {
     let resolveFirst: (v: unknown) => void = () => {}
     const firstPromise = new Promise((resolve) => { resolveFirst = resolve })

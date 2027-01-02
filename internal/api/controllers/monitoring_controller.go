@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -71,6 +72,11 @@ func (c *MonitoringController) GetAlertRules(ctx *gin.Context) {
 func (c *MonitoringController) SaveAlertRule(ctx *gin.Context) {
 	var rule AlertRuleData
 	if err := ctx.ShouldBindJSON(&rule); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
+		return
+	}
+
+	if err := validateAlertRuleExt(rule); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
 		return
 	}
@@ -188,4 +194,20 @@ func (c *MonitoringController) SaveNotificationChannels(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "success"})
+}
+
+// validateAlertRuleExt 校验告警事件类型与频率档位（SL-89）
+func validateAlertRuleExt(rule AlertRuleData) error {
+	validTypes := map[string]bool{"attack": true, "challenge": true, "auth": true, "ban": true, "tamper": true}
+	for _, t := range rule.EventTypes {
+		if !validTypes[t] {
+			return fmt.Errorf("invalid event type %q (attack|challenge|auth|ban|tamper)", t)
+		}
+	}
+	switch rule.FrequencyMin {
+	case 0, 10, 60, 120:
+	default:
+		return fmt.Errorf("frequency_min must be 0, 10, 60 or 120")
+	}
+	return nil
 }

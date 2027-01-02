@@ -101,6 +101,9 @@ curl -fsSL https://prerender.websitetool.cn/install.sh | bash
 - **IP 处罚模型**：窗口内多次命中自动限时封禁或永久封禁，到期自动解封；控制台可手动封禁/解封（`/api/v1/firewall/punishments`）
 - **API 审计**：从访问日志聚合 API 端点清单、4xx/5xx/拦截/敏感数据命中统计与近 24h 趋势（`/api/v1/firewall/api-audit`）
 - **插件扩展点**：`Engine.RegisterCoreDetector` 注册自定义检测器，支持同名热替换（见 [插件扩展指南](docs/features/plugin-guide.md)）
+- **规则包**：内置加强规则 15 条、版本化与 HMAC 签名，支持在线订阅/离线导入（`/api/v1/firewall/rulepack*`）
+- **高级防护（v3.3.0）**：高级限频（Session 维度/条件/白名单组）、等候室、高频错误限制、慢速攻击超时、请求防重放、JA4 指纹与恶意情报、数学/Cookie/JS 三种人机挑战与条件挑战、多维黑白名单与 IP 组、上游负载均衡与健康检查、PROXY protocol 与可信代理、TLS 版本/套件合规、自定义拦截页
+- **平台能力（v3.3.0）**：多用户 + RBAC（admin/operator/viewer）、操作审计全覆盖与导出、登录验证码、分级 API Token 与 OpenAPI、MCP 服务、防护报告（4 类/HTML）、周报月报、Syslog 外推、出站代理、防篡改用自动恢复、配置同步
 - **请求体全覆盖**：JSON 请求体展平进入检测链 + 分号感知查询扫描（修复 `id=1;WAITFOR DELAY...` 与 JSON body 绕过）
 - **IPv6 全链路**：黑/白名单、限流、GeoIP、DDoS 追踪均支持 IPv6（DDoS 网段按 /64 聚合）
 - **实时威胁检测**：毫秒级响应，自动拦截恶意请求
@@ -695,7 +698,7 @@ npm run dev
 **Prerender Shield** - 让前后端分离网站既安全又 SEO 友好！
 
 **最后更新**：2026年12月31日  
-**版本**：v3.2.0  
+**版本**：v3.3.0  
 **许可证**：MIT License  
 **项目状态**：生产就绪，欢迎试用和贡献
 

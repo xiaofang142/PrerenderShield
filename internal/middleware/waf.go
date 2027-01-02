@@ -14,6 +14,7 @@ import (
 
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/firewall"
+	"prerender-shield/internal/firewall/accesslist"
 	"prerender-shield/internal/firewall/punish"
 	"prerender-shield/internal/firewall/types"
 	"prerender-shield/internal/logging"
@@ -21,6 +22,7 @@ import (
 	pkgredis "prerender-shield/internal/redis"
 	"prerender-shield/internal/repository"
 	"prerender-shield/internal/services"
+	"prerender-shield/internal/wafconf"
 )
 
 // wafLogObserver 仅供测试观察写入的 WAF 日志（生产为 nil）
@@ -61,11 +63,14 @@ func resolvePunishPolicy(site config.SiteConfig, wafRepo *repository.WafReposito
 
 // resolvedWafAction WAF 运行模式与命中动作解析结果
 type resolvedWafAction struct {
-	enabled      bool
-	action       string // block | log | challenge | redirect
-	message      string
-	redirectURL  string
-	redirectCode int
+	enabled         bool
+	action          string // block | log | challenge | redirect
+	message         string
+	redirectURL     string
+	redirectCode    int
+	customBlockPage string
+	wafCfg          *models.WafConfig
+	ext             *wafconf.ExtConfig
 }
 
 // resolveWafAction 合并内存配置与 WAF Settings（wafRepo）配置：
@@ -101,8 +106,11 @@ func resolveWafAction(site config.SiteConfig, wafRepo *repository.WafRepository)
 			if strings.TrimSpace(wafCfg.RedirectURL) != "" {
 				ra.redirectURL = strings.TrimSpace(wafCfg.RedirectURL)
 			}
+			ra.wafCfg = wafCfg
+			ra.customBlockPage = wafCfg.CustomBlockPage
 		}
 	}
+	ra.ext = resolveExtConfig(site, ra.wafCfg)
 
 	if ra.message == "" {
 		ra.message = "Request blocked by firewall"
@@ -133,11 +141,19 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 			c.Next()
 			return
 		}
+		ext := ra.ext
 
-		// challenge 动作：已通过 JS 工作量挑战的客户端直接放行（任意规则命中前统一校验）
-		if ra.action == "challenge" && verifyWafChallenge(c.Request, site.ID, time.Now()) {
-			c.Next()
-			return
+		// challenge 动作：已通过挑战的客户端直接放行；math 模式先处理表单提交
+		if ra.action == "challenge" {
+			mode := challengeMode(ext)
+			if verifyWafChallengeMode(c.Request, site.ID, mode, time.Now()) {
+				c.Next()
+				return
+			}
+			if mode == "math" && c.Request.Method == http.MethodPost {
+				trySolveMathChallenge(c, site.ID, ext, time.Now())
+				return
+			}
 		}
 
 		clientIP := c.ClientIP()
@@ -149,11 +165,21 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 
 		// 处罚服务：Redis 可用时启用（Redis 故障降级跳过，不阻塞流量）
 		ps := punish.NewService(newPunishStore(redisClient))
+		var er *extRedis
+		if redisClient != nil && redisClient.GetRawClient() != nil {
+			rdb := redisClient.GetRawClient()
+			ctx := redisClient.Context()
+			er = &extRedis{incr: func(key string, window time.Duration) (int64, error) {
+				return atomicIncrWithExpire(ctx, rdb, key, window)
+			}}
+		}
 
-		// handle 按当前动作处理命中：记录日志并执行对应响应。
-		// log/observe 动作会放行请求（c.Next），其余动作阻断。
-		handle := func(reason, ruleID string, _ *types.Threat) {
+		// handle 按当前动作处理命中：actionOverride 非空时覆盖站点动作（自定义规则/语义观察等）
+		handle := func(actionOverride, reason, ruleID string, _ *types.Threat) {
 			action := ra.action
+			if actionOverride != "" {
+				action = actionOverride
+			}
 			statusCode := http.StatusForbidden
 			if action == "log" {
 				statusCode = http.StatusOK
@@ -182,6 +208,8 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 			if wafLogObserver != nil {
 				wafLogObserver(log)
 			}
+			// Syslog 外推（SL-76）：未配置时零开销返回
+			logging.SendAccessLogSyslog(log)
 
 			// 异步批量写入日志
 			if logWriter != nil {
@@ -213,27 +241,34 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 				logging.DefaultLogger.Info("[WAF Redirect] [%dms] %s %s from %s - %s (Rule: %s) -> %s\n",
 					duration, method, requestPath, clientIP, reason, ruleID, ra.redirectURL)
 			case "challenge":
-				serveWafChallenge(c, site.ID, requestID)
+				serveWafChallengeExt(c, site.ID, requestID, ext, time.Now())
 				c.Abort()
 				logging.DefaultLogger.Info("[WAF Challenge] [%dms] %s %s from %s - %s (Rule: %s)\n",
 					duration, method, requestPath, clientIP, reason, ruleID)
 			default: // block
-				c.JSON(http.StatusForbidden, gin.H{
-					"code":       403,
-					"message":    ra.message,
-					"reason":     reason,
-					"request_id": requestID,
-				})
+				renderBlockResponse(c, &ra, reason, requestID)
 				c.Abort()
 				logging.DefaultLogger.Info("[WAF Blocked] [%dms] %s %s from %s - %s (Rule: %s)\n",
 					duration, method, requestPath, clientIP, reason, ruleID)
 			}
 		}
 
-		// 1. Whitelist Check - 白名单直接放行
-		for _, ip := range site.Firewall.Whitelist {
-			if ip == clientIP {
-				c.Next()
+		info := buildRequestInfo(c.Request, site, ext, clientIP, geoIP)
+
+		// 1. Whitelist Check - 白名单直接放行（支持 IP/CIDR/URL/JA4/ASN/国家/IP 组）
+		wlEntries := append([]string{}, site.Firewall.Whitelist...)
+		if ext != nil && ext.Access != nil {
+			wlEntries = append(wlEntries, extAccessEntries(ext.Access.Whitelist)...)
+		}
+		if ok, _ := accesslist.MatchList(wlEntries, info); ok {
+			c.Next()
+			return
+		}
+
+		// 1.2 请求防重放（SL-23）
+		if ext != nil {
+			if msg := checkReplayGuard(c.Request, ext.Replay, site.ID, time.Now()); msg != "" {
+				handle("", "replay guard: "+msg, "replay_guard", nil)
 				return
 			}
 		}
@@ -279,13 +314,26 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 				return
 			}
 		}
+		if memBans.active(site.ID+"|"+clientIP, time.Now()) {
+			handle("", "IP temporarily blocked due to high error rate", "error_rate_limit", nil)
+			return
+		}
 
-		// 2. Blacklist Check - 黑名单直接阻断
-		for _, ip := range site.Firewall.Blacklist {
-			if ip == clientIP {
-				handle("IP is in blacklist", "ip_blacklist", nil)
-				return
-			}
+		// 1.6 恶意 JA4 指纹情报（SL-28）
+		if ja4Blacklisted(info.JA4, ext) {
+			handle("", "malicious JA4 fingerprint: "+info.JA4, "ja4_blacklist", nil)
+			return
+		}
+
+		// 2. Blacklist Check - 多维黑名单直接阻断（兼容原有 IP 列表 + Ext 条目）
+		blEntries := append([]string{}, site.Firewall.Blacklist...)
+		if ext != nil && ext.Access != nil {
+			blEntries = append(blEntries, extAccessEntries(ext.Access.Blacklist)...)
+		}
+		if ok, matched := accesslist.MatchList(blEntries, info); ok {
+			_ = matched
+			handle("", "IP is in blacklist", "ip_blacklist", nil)
+			return
 		}
 
 		// 3. GeoIP Check - 地理位置检查
@@ -295,7 +343,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 				// Check BlockList
 				for _, blockedCode := range site.Firewall.GeoIPConfig.BlockList {
 					if blockedCode == countryCode {
-						handle("Country is blocked: "+countryCode, "geoip_block", nil)
+						handle("", "Country is blocked: "+countryCode, "geoip_block", nil)
 						return
 					}
 				}
@@ -310,7 +358,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 						}
 					}
 					if !allowed {
-						handle("Country not in allow list: "+countryCode, "geoip_allow", nil)
+						handle("", "Country not in allow list: "+countryCode, "geoip_allow", nil)
 						return
 					}
 				}
@@ -319,8 +367,25 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 
 		// 4. Path Traversal Detection - 路径遍历检测
 		if isPathTraversal(requestPath) || isPathTraversal(userAgent) {
-			handle("Path traversal detected", "path_traversal", nil)
+			handle("", "Path traversal detected", "path_traversal", nil)
 			return
+		}
+
+		// 4.5 高级限频（SL-16）
+		if ext != nil && len(ext.RateLimits) > 0 {
+			var incr func(string, time.Duration) int64
+			if er != nil {
+				incr = func(key string, window time.Duration) int64 {
+					if n, err := er.incr(key, window); err == nil {
+						return n
+					}
+					return advRateMem.incr(key, window)
+				}
+			}
+			if blocked, rule := evalAdvancedRateLimit(c.Request, site.ID, ext, clientIP, incr); blocked {
+				handle("", "Advanced rate limit exceeded: "+rule, "rate_limit_advanced", nil)
+				return
+			}
 		}
 
 		// 5. Rate Limiting - 频率限制（原子操作，使用 Lua 脚本避免竞态）
@@ -334,7 +399,7 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 
 			count, err := atomicIncrWithExpire(ctx, rdb, key, time.Duration(window)*time.Second)
 			if err == nil && int(count) > limit {
-				handle("Rate limit exceeded", "rate_limit", nil)
+				handle("", "Rate limit exceeded", "rate_limit", nil)
 				return
 			}
 		}
@@ -345,17 +410,57 @@ func WafMiddleware(site config.SiteConfig, wafRepo *repository.WafRepository, re
 		if wafEngine != nil && c.GetHeader("X-Prerender-Internal") == "" {
 			result, err := wafEngine.CheckRequest(c.Request)
 			if err == nil && result != nil && !result.Allow {
+				semEnabled, semObserve := semanticPolicy(ext)
+				minSev := detectionMinSeverity(ext)
 				for _, t := range result.Threats {
-					if t.Severity == "high" || t.Severity == "critical" || t.Severity == "" {
-						handle(fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+					if strings.HasPrefix(t.RuleID, "semantic-") {
+						if !semEnabled {
+							continue
+						}
+						if semObserve {
+							handle("log", fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+							return
+						}
+						handle("", fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
 						return
 					}
+					// 自定义规则动作覆盖（SL-08）：challenge / redirect 按规则动作执行
+					if t.Type == "custom_rule" && (t.SubType == "challenge" || t.SubType == "redirect") {
+						condOK := true
+						if t.SubType == "challenge" {
+							condOK = shouldChallenge(c.Request, site.ID, ext, clientIP)
+						}
+						if condOK {
+							handle(t.SubType, fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+						} else {
+							handle("block", fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+						}
+						return
+					}
+					if !threatMeetsSeverity(t.Severity, minSev) {
+						continue
+					}
+					condOK := true
+					if ra.action == "challenge" {
+						condOK = shouldChallenge(c.Request, site.ID, ext, clientIP)
+					}
+					if condOK {
+						handle("", fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+					} else {
+						handle("block", fmt.Sprintf("OWASP threat: %s - %s", t.Type, t.Message), t.RuleID, &t)
+					}
+					return
 				}
 			}
 		}
 
-		// If passed all checks - 通过所有检查，放行
+		// 7. 通过所有检查，放行并记录错误响应（SL-18 高频错误限制）
 		c.Next()
+		if ext != nil && ext.ErrorRate != nil && ext.ErrorRate.Enabled {
+			if errorLimitHit(c.Request, site.ID, clientIP, c.Writer.Status(), ext.ErrorRate, er, ps, time.Now()) {
+				logging.DefaultLogger.Info("[WAF ErrorLimit] %s hit error-rate threshold (status=%d)\n", clientIP, c.Writer.Status())
+			}
+		}
 	}
 }
 

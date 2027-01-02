@@ -13,7 +13,7 @@ import BaseChart from '../../components/charts/BaseChart'
 import type { EChartsOption } from 'echarts'
 import { screenApi } from '../../services/api'
 import { usePolling } from '../../lib/prerender-utils'
-import { useMapsReady, normalizeWorldName, localizeCountry, localizeCity, formatNumber, formatDurationRate } from './mapUtils'
+import { useMapsReady, normalizeWorldName, localizeCountry, localizeCity, formatNumber, formatDurationRate, escapeHtml } from './mapUtils'
 import type { BigScreenData, RealtimePoint } from './types'
 import './wafScreen.css'
 
@@ -141,7 +141,7 @@ const WafBigScreen: React.FC = () => {
         const p = Array.isArray(params) ? params[0] : params
         const d = trend7d[p.dataIndex]
         if (!d) return ''
-        return `${d.date}<br/>${t('wafScreen.blocked')}：<b style="color:#45ff9f">${formatNumber(d.blocked)}</b><br/>${t('wafScreen.requests')}：${formatNumber(d.requests)}`
+        return `${escapeHtml(d.date)}<br/>${t('wafScreen.blocked')}：<b style="color:#45ff9f">${formatNumber(d.blocked)}</b><br/>${t('wafScreen.requests')}：${formatNumber(d.requests)}`
       },
     },
     xAxis: {
@@ -196,7 +196,7 @@ const WafBigScreen: React.FC = () => {
         confine: true,
         formatter: (params: any) => {
           const p = Array.isArray(params) ? params[0] : params
-          return `${p.axisValue}<br/>QPS：<b style="color:#45ff9f">${p.value}</b>`
+          return `${escapeHtml(p.axisValue)}<br/>QPS：<b style="color:#45ff9f">${escapeHtml(p.value)}</b>`
         },
       },
       xAxis: {
@@ -300,9 +300,9 @@ const WafBigScreen: React.FC = () => {
         textStyle: { color: '#ffe7d5', fontSize: 12 },
         formatter: (p: any) => {
           if (p.seriesType === 'effectScatter' && p.seriesName === 'attackSource') {
-            return `${t('wafScreen.attackSource')}：<b>${p.name}</b><br/>${t('wafScreen.blocked')}：<b style="color:#ffb36b">${formatNumber(p.value?.[2] || 0)}</b>`
+            return `${t('wafScreen.attackSource')}：<b>${escapeHtml(p.name)}</b><br/>${t('wafScreen.blocked')}：<b style="color:#ffb36b">${formatNumber(p.value?.[2] || 0)}</b>`
           }
-          if (p.seriesType === 'effectScatter') return p.name
+          if (p.seriesType === 'effectScatter') return escapeHtml(p.name)
           return ''
         },
       },

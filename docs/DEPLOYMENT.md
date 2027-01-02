@@ -250,3 +250,62 @@ Prerender Shield 当前**只支持反向代理接入模式**（站点服务器�
 
 选型建议：单机部署优先（Go 单二进制 + systemd/Docker）；对可用性有要求时，在前置 LB 做健康检查与故障摘除，
 并将 Redis 独立部署/持久化；不要向用户承诺未实现的透明/镜像/VRRP 能力（官网「实现边界」已如实声明）。
+
+
+---
+
+## 多实例（共享 Redis）与网络接入（SL-53 / SL-68 / SL-76 / SL-91）
+
+### 共享 Redis 多实例部署（SL-53 / SL-65）
+
+- 反代模式保持单机进程；需水平扩展时，多实例共享同一 Redis（缓存、日志、处罚、IP 组、Token、审计）即可。
+- 站点端口按实例独立，配置一致性用配置同步接口保持：
+  - `GET /api/v1/system/sync/export` 导出带 SHA256 版本的配置快照；
+  - `POST /api/v1/system/sync/import` 在从节点导入（版本不匹配默认拒绝，可用 `skip_version_check` 强制）；
+  - `GET /api/v1/system/sync/version` 比对版本。
+- 透明/镜像/路由模式与 VRRP HA 仍不在范围内（见上一节边界）。
+
+### 可信代理与 PROXY protocol（SL-68）
+
+```yaml
+server:
+  trusted_proxies: ["10.0.0.0/8", "127.0.0.1"]  # 仅信任这些来源的 X-Forwarded-For/X-Real-IP
+  proxy_protocol: true                          # 监听侧解析 HAProxy PROXY protocol v1
+```
+
+- 配置 `trusted_proxies` 后，不可信来源的转发头会被清除，防止伪造客户端 IP 绕过黑白名单/限频/处罚。
+- `proxy_protocol: true` 仅应在前置负载均衡开启 PROXY protocol 时启用。
+
+### Syslog 外推（SL-76）
+
+```yaml
+syslog:
+  enabled: true
+  network: udp      # udp | tcp
+  addr: 127.0.0.1:514
+  facility: 16      # local0
+  tag: prerender-shield
+```
+
+WAF 访问日志（拦截/挑战/重定向/观察）会格式化为 RFC5424 `waf` 消息外推。
+
+### 出站代理（SL-91）
+
+```yaml
+app:
+  outbound_proxy: "http://127.0.0.1:7890"   # 支持 http/https/socks5；空=直连
+```
+
+也可在控制台 API `PUT /api/v1/system/outbound-proxy` 热更新（持久化于 Redis）。威胁情报拉取、规则包订阅使用该代理。
+
+### 周报 / 月报（SL-74）
+
+```yaml
+reports:
+  enabled: true
+  weekly: true
+  monthly: true
+  webhook_url: "https://hooks.example.com/waf-report"   # 可选
+```
+
+定时检查每小时执行一次，按自然周/月窗口生成并推送；也可通过 `GET /api/v1/reports/periodic?period=weekly&format=html` 手动导出。

@@ -53,6 +53,15 @@ func JWTAuthMiddleware(jwtManager *JWTManager, apiTokenProvider func() []string)
 				strings.HasPrefix(c.Request.URL.Path, apiTokenPathPrefix) &&
 				VerifyToken(parts[1], apiTokenProvider()) {
 				c.Set("auth_via", "api_token")
+				c.Set("role", RoleAdmin)
+				c.Next()
+				return
+			}
+			// 分级 API Token（SL-86）：按 scope 校验（read/ops/admin）
+			if scopes, ok := VerifyScopedToken(parts[1]); ok && ScopeAllows(scopes, c.Request.Method, c.Request.URL.Path) {
+				c.Set("auth_via", "api_token")
+				c.Set("role", RoleAdmin)
+				c.Set("token_scopes", scopes)
 				c.Next()
 				return
 			}
@@ -68,9 +77,14 @@ func JWTAuthMiddleware(jwtManager *JWTManager, apiTokenProvider func() []string)
 			return
 		}
 
-		// 将用户信息存储到上下文
+		// 将用户信息存储到上下文（含角色，供 RBAC 中间件使用，SL-82）
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
+		role := RoleForUsername(claims.Username)
+		if role == "" {
+			role = RoleAdmin // 旧数据/无用户记录时兼容为管理员
+		}
+		c.Set("role", role)
 
 		c.Next()
 	}

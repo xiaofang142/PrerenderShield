@@ -36,6 +36,10 @@ type AlertRuleData struct {
 	Enabled     bool    `json:"enabled"`
 	Cooldown    int     `json:"cooldown"`
 	Description string  `json:"description"`
+	// EventTypes 事件类型过滤（SL-89）：attack / challenge / auth / ban / tamper；空=全部
+	EventTypes []string `json:"event_types,omitempty"`
+	// FrequencyMin 通知频率档位（SL-89）：0（默认）/ 10 / 60 / 120 分钟
+	FrequencyMin int `json:"frequency_min,omitempty"`
 }
 
 const (

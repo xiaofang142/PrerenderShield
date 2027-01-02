@@ -87,6 +87,10 @@ type SiteConfig struct {
 	FileIntegrityConfig FileIntegrityConfig `yaml:"file_integrity" json:"file_integrity"`
 	// SSL 配置
 	SSL SiteSSLConfig `yaml:"ssl" json:"ssl"`
+	// 站点分组/排序/图标（SL-75）
+	Group string `yaml:"group" json:"group"`
+	Order int    `yaml:"order" json:"order"`
+	Icon  string `yaml:"icon" json:"icon"`
 }
 
 // SiteSSLConfig 站点 SSL 配置
@@ -99,6 +103,10 @@ type SiteSSLConfig struct {
 	ForceHTTPS bool   `yaml:"force_https" json:"force_https"`   // 强制 HTTPS 重定向
 	HSTS       bool   `yaml:"hsts" json:"hsts"`                 // 启用 HSTS
 	HSTSMaxAge int    `yaml:"hsts_max_age" json:"hsts_max_age"` // HSTS max-age 秒数
+	// MinTLSVersion 最低 TLS 版本（SL-78）："1.2"（默认）| "1.3"
+	MinTLSVersion string `yaml:"min_tls_version" json:"min_tls_version"`
+	// CipherSuites TLS 1.2 密码套件白名单（IANA 名称，如 TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256）；空=Go 默认安全套件
+	CipherSuites []string `yaml:"cipher_suites" json:"cipher_suites"`
 }
 
 // FileIntegrityConfig 网页防篡改配置结构体
@@ -113,6 +121,10 @@ type FileIntegrityConfig struct {
 	Enabled       bool   `yaml:"enabled" json:"enabled"`
 	CheckInterval int    `yaml:"check_interval" json:"check_interval"` // 检查间隔（秒）
 	HashAlgorithm string `yaml:"hash_algorithm" json:"hash_algorithm"` // 哈希算法（md5, sha256等）
+	// BackupDir 篡改备份目录（SL-93）；空=staticDir/.tamper-backup
+	BackupDir string `yaml:"backup_dir" json:"backup_dir"`
+	// AutoRestore 检测到篡改时自动从备份恢复（SL-93）
+	AutoRestore bool `yaml:"auto_restore" json:"auto_restore"`
 }
 
 // RedirectConfig 重定向配置结构体
@@ -135,6 +147,24 @@ type RedirectConfig struct {
 
 type ProxyConfig struct {
 	TargetURL string `yaml:"target_url" json:"target_url"`
+	// Backends 多上游列表（SL-61）：非空时优先于 TargetURL；为空回退单上游
+	Backends []string `yaml:"backends" json:"backends"`
+	// Strategy 负载均衡策略（SL-61）：round_robin（默认）| least_conn | ip_hash
+	Strategy string `yaml:"strategy" json:"strategy"`
+	// HealthCheck 上游主动健康检查（SL-60）
+	HealthCheck UpstreamHealthCheckConfig `yaml:"health_check" json:"health_check"`
+	// FailOpen 上游全部不可用时自动放行（返回 503 提示而非 502）由熔断器管理（SL-64，可选）
+	FailOpen bool `yaml:"fail_open" json:"fail_open"`
+}
+
+// UpstreamHealthCheckConfig 上游健康检查配置（SL-60）
+type UpstreamHealthCheckConfig struct {
+	Enabled     bool   `yaml:"enabled" json:"enabled"`
+	Path        string `yaml:"path" json:"path"`                 // 默认 /
+	IntervalSec int    `yaml:"interval_sec" json:"interval_sec"` // 默认 10
+	TimeoutSec  int    `yaml:"timeout_sec" json:"timeout_sec"`   // 默认 3
+	Failures    int    `yaml:"failures" json:"failures"`         // 连续失败判定不可用（默认 2）
+	Successes   int    `yaml:"successes" json:"successes"`       // 连续成功判定恢复（默认 2）
 }
 
 // Config 应用全局配置结构体
@@ -169,6 +199,27 @@ type Config struct {
 	APITokens []string `yaml:"api_tokens" json:"api_tokens"`
 	// 站点列表
 	Sites []SiteConfig `yaml:"sites"`
+	// Syslog 日志外推（SL-76）
+	Syslog SyslogConfig `yaml:"syslog" json:"syslog"`
+	// Reports 周报/月报（SL-74）
+	Reports ReportsConfig `yaml:"reports" json:"reports"`
+}
+
+// SyslogConfig 日志外推配置（RFC5424）
+type SyslogConfig struct {
+	Enabled  bool   `yaml:"enabled" json:"enabled"`
+	Network  string `yaml:"network" json:"network"` // udp（默认）| tcp
+	Addr     string `yaml:"addr" json:"addr"`
+	Facility int    `yaml:"facility" json:"facility"`
+	Tag      string `yaml:"tag" json:"tag"`
+}
+
+// ReportsConfig 周报/月报配置
+type ReportsConfig struct {
+	Enabled    bool   `yaml:"enabled" json:"enabled"`
+	Weekly     bool   `yaml:"weekly" json:"weekly"`           // 每周生成上周报告
+	Monthly    bool   `yaml:"monthly" json:"monthly"`         // 每月生成上月报告
+	WebhookURL string `yaml:"webhook_url" json:"webhook_url"` // 生成后推送地址（可选）
 }
 
 // SEOConfig SEO 全局配置
@@ -252,6 +303,8 @@ type DNSConfig struct {
 type AppConfig struct {
 	Version     string `yaml:"version" json:"version"`
 	OfficialURL string `yaml:"official_url" json:"official_url"`
+	// OutboundProxy 出站 HTTP(S) 代理（SL-91）：ACME/威胁情报/规则包/Webhook/LLM 统一走该代理
+	OutboundProxy string `yaml:"outbound_proxy" json:"outbound_proxy"`
 }
 
 // ServerConfig 服务器配置
@@ -260,6 +313,10 @@ type ServerConfig struct {
 	APIPort      int    `yaml:"api_port"`
 	ConsolePort  int    `yaml:"console_port"`
 	PublicAPIURL string `yaml:"public_api_url"`
+	// TrustedProxies 可信代理 CIDR/列表（SL-68）：仅来自这些地址的 X-Forwarded-For / X-Real-IP 才被信任
+	TrustedProxies []string `yaml:"trusted_proxies" json:"trusted_proxies"`
+	// ProxyProtocol 启用 PROXY protocol v1 解析（SL-68，需前置 LB 支持）
+	ProxyProtocol bool `yaml:"proxy_protocol" json:"proxy_protocol"`
 }
 
 // FirewallConfig 防火墙配置
@@ -278,6 +335,121 @@ type FirewallConfig struct {
 	BotVerify BotVerifyConfig `yaml:"bot_verify" json:"bot_verify"`
 	// Punishment IP 处罚策略：窗口内多次命中后自动限时封禁或永久封禁
 	Punishment PunishmentConfig `yaml:"punishment" json:"punishment"`
+	// Semantic 语义分析引擎（SL-01/02/06）：默认启用，可全局关闭或切观察模式
+	Semantic SemanticConfig `yaml:"semantic" json:"semantic"`
+	// RulePack 规则包（SL-04/05）：内置加强规则与在线/离线订阅
+	RulePack RulePackConfig `yaml:"rulepack" json:"rulepack"`
+	// AdvancedRateLimit 高级限频（SL-16）：按匹配条件与 Session 维度限频
+	AdvancedRateLimit []AdvancedRateLimitRule `yaml:"advanced_rate_limit" json:"advanced_rate_limit"`
+	// WaitRoom 等候室（SL-17）：高并发时排队泄洪
+	WaitRoom WaitRoomConfig `yaml:"wait_room" json:"wait_room"`
+	// ErrorLimit 高频错误限制（SL-18）：响应 4xx/5xx 激增时自动限频/封禁
+	ErrorLimit ErrorLimitConfig `yaml:"error_limit" json:"error_limit"`
+	// SlowAttack 慢速攻击防护（SL-19）：连接/请求头超时与单 IP 并发上限
+	SlowAttack SlowAttackConfig `yaml:"slow_attack" json:"slow_attack"`
+	// ReplayGuard 请求防重放（SL-23）
+	ReplayGuard ReplayGuardConfig `yaml:"replay_guard" json:"replay_guard"`
+	// Challenge 人机验证增强（SL-20/22/29）：挑战类型、条件触发与条件白名单
+	Challenge ChallengeConfig `yaml:"challenge" json:"challenge"`
+	// Performance 检测引擎性能配置（SL-10）
+	Performance PerformanceConfig `yaml:"performance" json:"performance"`
+}
+
+// SemanticConfig 语义分析配置
+type SemanticConfig struct {
+	Disabled bool   `yaml:"disabled" json:"disabled"` // true=关闭语义检测（默认启用）
+	Mode     string `yaml:"mode" json:"mode"`         // "":block（默认）/ observe（仅记录不拦截）
+}
+
+// RulePackConfig 规则包配置
+type RulePackConfig struct {
+	Strict bool   `yaml:"strict" json:"strict"` // 启用内置加强规则包
+	URL    string `yaml:"url" json:"url"`       // 订阅源地址（可选）
+	Secret string `yaml:"secret" json:"secret"` // 订阅签名密钥（HMAC-SHA256）
+	Level  string `yaml:"level" json:"level"`   // base | strict
+}
+
+// AdvancedRateLimitRule 高级限频规则（SL-16）
+type AdvancedRateLimitRule struct {
+	Name            string               `yaml:"name" json:"name"`
+	PathPrefix      string               `yaml:"path_prefix" json:"path_prefix"`
+	Method          string               `yaml:"method" json:"method"`
+	UARegex         string               `yaml:"ua_regex" json:"ua_regex"`
+	SessionFrom     string               `yaml:"session_from" json:"session_from"` // ip（默认）| cookie | header | query | ua
+	SessionKey      string               `yaml:"session_key" json:"session_key"`   // cookie/header/query 名
+	Requests        int                  `yaml:"requests" json:"requests"`
+	WindowSec       int                  `yaml:"window_sec" json:"window_sec"` // 上限 1800
+	BanSeconds      int                  `yaml:"ban_seconds" json:"ban_seconds"`
+	OnlyMatchedPath bool                 `yaml:"only_matched_path" json:"only_matched_path"` // 仅封禁命中的 URL
+	WhitelistIPs    []string             `yaml:"whitelist_ips" json:"whitelist_ips"`
+	WhitelistGroups []string             `yaml:"whitelist_groups" json:"whitelist_groups"`
+	Action          string               `yaml:"action" json:"action"` // block（默认）| log
+	Enabled         bool                 `yaml:"enabled" json:"enabled"`
+	Conditions      []RateLimitCondition `yaml:"conditions" json:"conditions"`
+}
+
+// RateLimitCondition 限频附加匹配条件（AND）
+type RateLimitCondition struct {
+	Field    string `yaml:"field" json:"field"`       // path|method|ua|header|query|cookie
+	Operator string `yaml:"operator" json:"operator"` // contains|equals|prefix|regex
+	Value    string `yaml:"value" json:"value"`
+}
+
+// WaitRoomConfig 等候室配置（SL-17）
+type WaitRoomConfig struct {
+	Enabled      bool     `yaml:"enabled" json:"enabled"`
+	Capacity     int      `yaml:"capacity" json:"capacity"`         // 并发处理阈值（默认 100）
+	HoldSeconds  int      `yaml:"hold_seconds" json:"hold_seconds"` // 建议重试等待秒数（默认 5）
+	StatusCode   int      `yaml:"status_code" json:"status_code"`   // 503（默认）| 429
+	Message      string   `yaml:"message" json:"message"`
+	ExcludePaths []string `yaml:"exclude_paths" json:"exclude_paths"`
+}
+
+// ErrorLimitConfig 高频错误限制配置（SL-18）
+type ErrorLimitConfig struct {
+	Enabled    bool  `yaml:"enabled" json:"enabled"`
+	Threshold  int   `yaml:"threshold" json:"threshold"`     // 窗口内错误次数阈值（默认 20）
+	WindowSec  int   `yaml:"window_sec" json:"window_sec"`   // 默认 60
+	BanSeconds int   `yaml:"ban_seconds" json:"ban_seconds"` // 默认 300
+	Statuses   []int `yaml:"statuses" json:"statuses"`       // 默认 400,401,403,404,500,502,503
+}
+
+// SlowAttackConfig 慢速攻击防护配置（SL-19）
+type SlowAttackConfig struct {
+	Enabled          bool `yaml:"enabled" json:"enabled"`
+	HeaderTimeoutSec int  `yaml:"header_timeout_sec" json:"header_timeout_sec"` // 默认 10
+	ReadTimeoutSec   int  `yaml:"read_timeout_sec" json:"read_timeout_sec"`     // 默认 30
+	MaxConnsPerIP    int  `yaml:"max_conns_per_ip" json:"max_conns_per_ip"`     // 默认 0=不限
+}
+
+// ReplayGuardConfig 请求防重放配置（SL-23）
+type ReplayGuardConfig struct {
+	Enabled     bool   `yaml:"enabled" json:"enabled"`
+	WindowSec   int    `yaml:"window_sec" json:"window_sec"`     // 时间戳容忍窗口（默认 300）
+	Secret      string `yaml:"secret" json:"secret"`             // HMAC 密钥
+	HeaderTS    string `yaml:"header_ts" json:"header_ts"`       // 默认 X-Timestamp
+	HeaderNonce string `yaml:"header_nonce" json:"header_nonce"` // 默认 X-Nonce
+	HeaderSig   string `yaml:"header_sig" json:"header_sig"`     // 默认 X-Signature
+}
+
+// ChallengeConfig 人机验证增强配置（SL-20/22/29）
+type ChallengeConfig struct {
+	Type            string   `yaml:"type" json:"type"`                   // js（默认）| captcha | cookie
+	Title           string   `yaml:"title" json:"title"`                 // 挑战页标题（SL-29 自定义）
+	Message         string   `yaml:"message" json:"message"`             // 挑战页提示
+	Brand           string   `yaml:"brand" json:"brand"`                 // 页面底部品牌文字
+	TriggerPaths    []string `yaml:"trigger_paths" json:"trigger_paths"` // 非空：仅这些路径前缀触发挑战（SL-22）
+	TriggerMethods  []string `yaml:"trigger_methods" json:"trigger_methods"`
+	TriggerUARegex  string   `yaml:"trigger_ua_regex" json:"trigger_ua_regex"`
+	WhitelistIPs    []string `yaml:"whitelist_ips" json:"whitelist_ips"` // 条件加白：白名单 IP 不触发挑战
+	WhitelistGroups []string `yaml:"whitelist_groups" json:"whitelist_groups"`
+	WhitelistPaths  []string `yaml:"whitelist_paths" json:"whitelist_paths"`
+	WhitelistUAs    []string `yaml:"whitelist_uas" json:"whitelist_uas"`
+}
+
+// PerformanceConfig 检测引擎性能配置（SL-10）
+type PerformanceConfig struct {
+	DetectionLevel string `yaml:"detection_level" json:"detection_level"` // low（仅 critical）| medium（默认 high+critical）| high（全量并启用加强规则）
 }
 
 // PunishmentConfig IP 处罚策略配置（WAF-05）

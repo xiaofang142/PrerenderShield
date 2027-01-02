@@ -15,6 +15,7 @@ import (
 	pkgredis "prerender-shield/internal/redis"
 	"prerender-shield/internal/site-handler"
 	"prerender-shield/internal/site-server"
+	"prerender-shield/internal/wafconf"
 )
 
 // WafRepository defines the interface for WAF repository operations
@@ -120,6 +121,8 @@ func (c *FirewallController) UpdateWafConfig(ctx *gin.Context) {
 		PunishWindowSec  *int  `json:"punish_window_sec"`
 		PunishBanSeconds *int  `json:"punish_ban_seconds"`
 		PunishPermanent  *bool `json:"punish_permanent"`
+		// Ext 站点级扩展防护配置（语义/访问控制/IP 组/JA4/挑战/限频/等候室/错误限制）
+		Ext *wafconf.ExtConfig `json:"ext"`
 	}
 
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -156,6 +159,12 @@ func (c *FirewallController) UpdateWafConfig(ctx *gin.Context) {
 	if req.PunishBanSeconds != nil && (*req.PunishBanSeconds < 1 || *req.PunishBanSeconds > 2592000) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "punish_ban_seconds must be between 1 and 2592000"})
 		return
+	}
+	if req.Ext != nil {
+		if err := req.Ext.Validate(); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "invalid ext config: " + err.Error()})
+			return
+		}
 	}
 
 	// 1. Get or Create WafConfig
@@ -201,6 +210,9 @@ func (c *FirewallController) UpdateWafConfig(ctx *gin.Context) {
 	}
 	if req.PunishPermanent != nil {
 		config.PunishPermanent = *req.PunishPermanent
+	}
+	if req.Ext != nil {
+		config.Ext = req.Ext
 	}
 
 	// Update Relations

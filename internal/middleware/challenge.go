@@ -86,9 +86,9 @@ func jsStringEscape(s string) string {
 
 const wafChallengePage = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
-<title>Checking your browser…</title>
+<title>{{TITLE}}</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;background:#0d1117;color:#e6edf3;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}main{text-align:center}p{opacity:.75}</style>
-</head><body><main><h1>Checking your browser…</h1><p>Verifying your request, please wait.</p></main>
+</head><body><main><h1>{{TITLE}}</h1><p>{{MESSAGE}}</p></main>
 <script>
 (function () {
   var site = "{{SITE_ID}}", prefix = "{{PREFIX}}", cookie = "{{COOKIE}}", ttl = {{TTL}};

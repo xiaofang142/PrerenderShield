@@ -25,6 +25,8 @@ import (
 	"prerender-shield/internal/firewall/detectors"
 	"prerender-shield/internal/firewall/detectors/ai"
 	"prerender-shield/internal/firewall/detectors/ddos"
+	"prerender-shield/internal/firewall/rulepack"
+	"prerender-shield/internal/firewall/semantic"
 	"prerender-shield/internal/firewall/types"
 	"prerender-shield/internal/logging"
 )
@@ -417,6 +419,21 @@ type Config struct {
 	AIConfig            *AIEngineConfig               // AI 检测器配置
 	DDoSConfig          *DDoSConfig                   // DDoS 防护配置
 	FailStrategy        FailStrategy                  // 失败处理策略
+	// SemanticDisabled 关闭语义分析检测器（SL-02；默认启用，见默认检测链）
+	SemanticDisabled bool
+	// StrictRules 启用内置加强规则包（SL-04）
+	StrictRules bool
+}
+
+// rulepackRedisAdapter 适配 rulepack.RedisClient（Set 接受 string）
+type rulepackRedisAdapter struct{ client *redis.Client }
+
+func (a *rulepackRedisAdapter) Get(key string) (string, error) {
+	return a.client.Get(a.client.Context(), key).Result()
+}
+
+func (a *rulepackRedisAdapter) Set(key, value string, ttl time.Duration) error {
+	return a.client.Set(a.client.Context(), key, value, ttl).Err()
 }
 
 // AIEngineConfig AI 检测器引擎配置
@@ -643,6 +660,25 @@ func NewEngine(siteName string, config Config) (*Engine, error) {
 	if config.RedisClient != nil {
 		e.coreDetectors = append(e.coreDetectors, detectors.NewCustomRuleDetector(siteName, &goRedisAdapter{client: config.RedisClient}))
 	}
+
+	// 语义分析检测器（SL-01/02/06）：默认接入检测链；站点级开关/模式由中间件按 WAF 设置生效
+	if !config.SemanticDisabled {
+		e.coreDetectors = append(e.coreDetectors, semantic.NewDetector())
+	}
+
+	// 规则包检测器（SL-04/05/09）：按站点 Redis 热读 firewall:rulepack:<site>；内置加强包按配置启用
+	var rpStore rulepack.Store
+	if config.RedisClient != nil {
+		rpStore = rulepack.NewRedisStore(&rulepackRedisAdapter{client: config.RedisClient})
+	} else {
+		rpStore = rulepack.NewMemoryStore()
+	}
+	rpDetector := rulepack.NewDetector(siteName, rpStore)
+	if config.StrictRules {
+		p := rulepack.BuiltinStrict()
+		rpDetector.SetPack(&p)
+	}
+	e.coreDetectors = append(e.coreDetectors, rpDetector)
 
 	// 初始化 AI 威胁检测器（如果启用）
 	if config.AIConfig != nil && config.AIConfig.Enabled {

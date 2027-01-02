@@ -8,6 +8,7 @@ import {
   formatRate,
   formatDurationRate,
   localizeCity,
+  escapeHtml,
 } from '../mapUtils'
 
 describe('WafScreen mapUtils', () => {
@@ -39,6 +40,14 @@ describe('WafScreen mapUtils', () => {
     expect(localizeCity('Jiangsu', 'en')).toBe('Jiangsu')
     expect(localizeCity('', 'zh')).toBe('')
     expect(localizeCity('SomeCity', 'zh')).toBe('SomeCity')
+  })
+
+  it('escapes HTML for ECharts tooltips', () => {
+    expect(escapeHtml('<img src=x onerror=alert(1)>')).toBe('&lt;img src=x onerror=alert(1)&gt;')
+    expect(escapeHtml(`a&b"c'd`)).toBe('a&amp;b&quot;c&#39;d')
+    expect(escapeHtml(12)).toBe('12')
+    expect(escapeHtml(null)).toBe('')
+    expect(escapeHtml(undefined)).toBe('')
   })
 
   it('formats numbers and deltas', () => {

@@ -16,6 +16,8 @@ import (
 
 	"prerender-shield/internal/logging"
 	"prerender-shield/internal/redis"
+
+	"prerender-shield/internal/outbound"
 )
 
 // Source represents a threat intelligence data source
@@ -111,7 +113,7 @@ func NewFetcher(config Config, redisClient *redis.Client) *Fetcher {
 	return &Fetcher{
 		config:      config,
 		redisClient: redisClient,
-		httpClient:  &http.Client{Timeout: 30 * time.Second},
+		httpClient:  outbound.Client(30 * time.Second), // 统一出站代理（SL-91）
 		stopChan:    make(chan struct{}),
 		stats:       make(map[string]*SourceStats),
 	}

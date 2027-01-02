@@ -18,6 +18,7 @@ type AuthController struct {
 	auditLogger     *audit.Logger
 	twoFactorAuth   *auth.TwoFactorAuth
 	loginProtection *auth.LoginProtection
+	captcha         *auth.LoginCaptcha
 }
 
 // NewAuthController 创建认证控制器实例
@@ -28,6 +29,7 @@ func NewAuthController(userManager *auth.UserManager, jwtManager *auth.JWTManage
 		auditLogger:     auditLogger,
 		twoFactorAuth:   twoFactorAuth,
 		loginProtection: auth.NewLoginProtection(nil),
+		captcha:         auth.NewLoginCaptcha(3),
 	}
 }
 
@@ -53,6 +55,9 @@ func (c *AuthController) Login(ctx *gin.Context) {
 	var req struct {
 		Username string `json:"username" binding:"required"`
 		Password string `json:"password" binding:"required"`
+		// 连续失败达到阈值后要求验证码（SL-84）
+		CaptchaID     string `json:"captcha_id"`
+		CaptchaAnswer string `json:"captcha_answer"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"code": http.StatusBadRequest, "message": "Invalid request"})
@@ -76,6 +81,14 @@ func (c *AuthController) Login(ctx *gin.Context) {
 		}
 	}
 
+	// 验证码校验（SL-84）：连续失败 >=3 次后必须正确回答算术题
+	if !firstRun && c.captcha != nil && c.captcha.Required(clientIP+"|"+req.Username) {
+		if !c.captcha.Verify(req.CaptchaID, req.CaptchaAnswer) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "captcha required", "captcha_required": true})
+			return
+		}
+	}
+
 	if firstRun {
 		// P0-23: First run 仍然自动创建首个管理员
 		// (后续可由该管理员通过 Admin API 创建更多用户)
@@ -94,6 +107,9 @@ func (c *AuthController) Login(ctx *gin.Context) {
 				c.auditLogger.Log(audit.Entry{UserID: req.Username, Action: audit.ActionLogin, Resource: "system", Detail: "authentication failed", Severity: audit.SeverityWarning, ClientIP: clientIP, Status: "denied"})
 			}
 			// 渐进延迟：失败后指数退避（封顶 25s），拖慢在线爆破
+			if c.captcha != nil {
+				c.captcha.RecordFailure(clientIP + "|" + req.Username)
+			}
 			if delay := c.loginProtection.RecordLoginFailure(clientIP, req.Username); delay > 0 {
 				time.Sleep(delay)
 			}
@@ -104,6 +120,9 @@ func (c *AuthController) Login(ctx *gin.Context) {
 
 	// 密码验证成功：清空该组合的失败历史
 	c.loginProtection.RecordLoginSuccess(clientIP, req.Username)
+	if c.captcha != nil {
+		c.captcha.Clear(clientIP + "|" + req.Username)
+	}
 
 	token, err := c.jwtManager.GenerateToken(user.ID, user.Username)
 	if err != nil {
@@ -323,4 +342,10 @@ func (c *AuthController) VerifyLogin2FA(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "Login successful", "data": gin.H{"token": token, "username": uname}})
+}
+
+// GetLoginCaptcha 生成登录验证码（SL-84，公开端点）
+func (c *AuthController) GetLoginCaptcha(ctx *gin.Context) {
+	id, question := c.captcha.Generate()
+	ctx.JSON(http.StatusOK, gin.H{"code": 200, "message": "success", "data": gin.H{"captcha_id": id, "question": question}})
 }

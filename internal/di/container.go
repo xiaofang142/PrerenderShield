@@ -15,10 +15,13 @@ import (
 	"prerender-shield/internal/firewall"
 	"prerender-shield/internal/logging"
 	"prerender-shield/internal/middleware"
+	"prerender-shield/internal/models"
 	"prerender-shield/internal/monitoring"
 	"prerender-shield/internal/monitoring/alerting"
+	"prerender-shield/internal/outbound"
 	"prerender-shield/internal/prerender"
 	"prerender-shield/internal/redis"
+	"prerender-shield/internal/report"
 	"prerender-shield/internal/repository"
 	"prerender-shield/internal/scheduler"
 	"prerender-shield/internal/screen"
@@ -204,6 +207,8 @@ func NewContainer(deps ContainerDeps) (*Container, error) {
 
 	// 初始化站点管理器
 	siteServerMgr := siteserver.NewManager(monitor, sslMgr)
+	siteServerMgr.SetProxyProtocol(cfg.Server.ProxyProtocol, cfg.Server.TrustedProxies)
+	middleware.SetTrustedProxies(cfg.Server.TrustedProxies)
 
 	// 注册站点服务器状态健康检查
 	healthChecker.SetSiteServerChecker(func() (int, int, string) {
@@ -234,6 +239,36 @@ func NewContainer(deps ContainerDeps) (*Container, error) {
 
 	// 初始化审计日志
 	auditLogger := audit.NewLogger(redisClient, audit.DefaultConfig())
+
+	// Syslog 外推（SL-76）与出站代理（SL-91）
+	if cfg.Syslog.Enabled {
+		if err := logging.ConfigureSyslog(logging.SyslogConfig{Enabled: cfg.Syslog.Enabled, Network: cfg.Syslog.Network, Addr: cfg.Syslog.Addr, Facility: cfg.Syslog.Facility, Tag: cfg.Syslog.Tag}); err != nil {
+			logging.DefaultLogger.Warn("Syslog 初始化失败: %v", err)
+		}
+	}
+	_ = outbound.Configure(cfg.App.OutboundProxy)
+
+	// 周报/月报定时生成（SL-74）
+	if cfg.Reports.Enabled {
+		runner := &report.PeriodicRunner{
+			Store: redisClient,
+			Sites: func() []string {
+				out := []string{}
+				for _, s := range cfg.Sites {
+					out = append(out, s.ID)
+				}
+				return out
+			},
+			Fetch: func(siteID string) ([]models.AccessLog, error) {
+				logs, _, err := wafRepo.GetAccessLogs(siteID, 1, 1000)
+				return logs, err
+			},
+			Webhook: cfg.Reports.WebhookURL,
+			Weekly:  cfg.Reports.Weekly,
+			Monthly: cfg.Reports.Monthly,
+		}
+		runner.Start()
+	}
 
 	// 初始化威胁情报拉取器（全局单例）：
 	// 聚合所有启用站点配置的并集——威胁情报本质是全局黑名单数据源，

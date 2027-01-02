@@ -1,11 +1,14 @@
 package routes
 
 import (
+	redispkg "github.com/go-redis/redis/v8"
+
 	"prerender-shield/internal/api/controllers"
 	"prerender-shield/internal/audit"
 	"prerender-shield/internal/auth"
 	"prerender-shield/internal/config"
 	"prerender-shield/internal/logging"
+	"prerender-shield/internal/models"
 	"prerender-shield/internal/monitoring"
 	"prerender-shield/internal/prerender"
 	"prerender-shield/internal/prerender/push"
@@ -14,6 +17,7 @@ import (
 	"prerender-shield/internal/scheduler"
 	sitehandler "prerender-shield/internal/site-handler"
 	siteserver "prerender-shield/internal/site-server"
+	"prerender-shield/internal/siteauth"
 	"prerender-shield/internal/ssl"
 )
 
@@ -31,6 +35,12 @@ type Controllers struct {
 	SSLController        *controllers.SSLController
 	SEOController        *controllers.SEOController
 	ScreenController     *controllers.ScreenController
+	SyncController       *controllers.SyncController
+	SiteAuthController   *controllers.SiteAuthController
+	ReportController     *controllers.ReportController
+	TokenController      *controllers.TokenController
+	AuditController      *controllers.AuditController
+	MCPController        *controllers.MCPController
 }
 
 // SetupControllers 创建并配置所有控制器实例
@@ -142,11 +152,49 @@ func SetupControllers(
 		// WithConcreteDeps：同时设置 concreteCrawlerLogMgr 等具体依赖——
 		// 站点增改后经 CreateSiteHandler 重建的处理器靠它记录爬虫/访问日志；
 		// 旧 NewSitesController 不设具体依赖，控制台建站的站点日志永远为空（实测发现的缺陷）
-		SitesController:  controllers.NewSitesControllerWithConcreteDeps(configManager, siteServerMgr, siteHandler, redisClient, monitor, crawlerLogMgr, visitLogMgr, cfg),
-		SystemController: controllers.NewSystemController(redisClient),
-		SSLController:    sslController,
-		SEOController:    controllers.NewSEOController(cfg),
-		ScreenController: controllers.NewScreenController(configProvider, redisClient, visitLogMgr),
+		SitesController:    controllers.NewSitesControllerWithConcreteDeps(configManager, siteServerMgr, siteHandler, redisClient, monitor, crawlerLogMgr, visitLogMgr, cfg),
+		SystemController:   controllers.NewSystemController(redisClient),
+		SSLController:      sslController,
+		SEOController:      controllers.NewSEOController(cfg),
+		ScreenController:   controllers.NewScreenController(configProvider, redisClient, visitLogMgr),
+		SiteAuthController: controllers.NewSiteAuthController(newSiteAuthStore(redisClient)),
+		SyncController:     controllers.NewSyncController(configManager),
+		ReportController:   controllers.NewReportController(configManager, wafRepo),
+		TokenController:    controllers.NewTokenController(newTokenStore(redisClient)),
+		AuditController:    controllers.NewAuditController(auditLogger),
+		MCPController:      controllers.NewMCPController(configManager, wafRepo, rawRedisClient(redisClient)),
+	}
+	// 分级 API Token 校验器（SL-86）：供 JWT 中间件在 JWT 校验失败时回退校验
+	if controllersSet.TokenController != nil {
+		store := newTokenStore(redisClient)
+		auth.SetScopedTokenVerifier(func(raw string) ([]string, bool) {
+			rec, ok := store.Lookup(raw)
+			if !ok || rec == nil {
+				return nil, false
+			}
+			return rec.Scopes, true
+		})
+	}
+	// 大屏维度/事件流日志来源（SL-70/72）
+	if controllersSet.ScreenController != nil && wafRepo != nil {
+		controllersSet.ScreenController.SetLogSource(func(siteID string, limit int) []models.AccessLog {
+			if siteID != "" {
+				logs, _, err := wafRepo.GetAccessLogs(siteID, 1, limit)
+				if err != nil {
+					return nil
+				}
+				return logs
+			}
+			var all []models.AccessLog
+			if configManager != nil {
+				for _, s := range configManager.GetConfig().Sites {
+					if ls, _, err := wafRepo.GetAccessLogs(s.ID, 1, limit); err == nil {
+						all = append(all, ls...)
+					}
+				}
+			}
+			return all
+		})
 	}
 	controllersSet.OverviewController.SetConfigProvider(configProvider)
 	controllersSet.PreheatController.SetConfigProvider(configProvider)
@@ -155,4 +203,28 @@ func SetupControllers(
 	controllersSet.SitesController.SetConfigProvider(configProvider)
 	controllersSet.SEOController.SetConfigProvider(configProvider)
 	return controllersSet
+}
+
+// newSiteAuthStore 站点认证存储（Redis 不可用时返回 nil，控制器按未配置处理）
+func newSiteAuthStore(rc *redis.Client) siteauth.Store {
+	if rc == nil || rc.GetRawClient() == nil {
+		return siteauth.NewMemoryStore()
+	}
+	return siteauth.NewRedisStore(rc.GetRawClient())
+}
+
+// newTokenStore 分级 API Token 存储（SL-86）：Redis 不可用时退化为进程内存储
+func newTokenStore(rc *redis.Client) auth.TokenStore {
+	if rc == nil || rc.GetRawClient() == nil {
+		return auth.NewMemoryTokenStore()
+	}
+	return auth.NewRedisTokenStore(rc.GetRawClient())
+}
+
+// rawRedisClient 取底层 go-redis 客户端
+func rawRedisClient(rc *redis.Client) *redispkg.Client {
+	if rc == nil {
+		return nil
+	}
+	return rc.GetRawClient()
 }
